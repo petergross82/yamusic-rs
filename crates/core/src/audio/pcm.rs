@@ -32,7 +32,7 @@ pub struct PcmSpec {
 
 /// Строка для плеера: битрейт источника и его частота.
 pub fn bitrate_label(spec: &PcmSpec, container: &str) -> String {
-    let khz = if spec.rate % 1000 == 0 {
+    let khz = if spec.rate.is_multiple_of(1000) {
         format!("{} кГц", spec.rate / 1000)
     } else {
         format!("{:.1} кГц", spec.rate as f32 / 1000.0)

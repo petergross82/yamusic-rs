@@ -145,8 +145,12 @@ jobs:
       - name: NDK r30
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370" > /dev/null
 
+      - name: Транспорт libampdac
+        run: git clone --depth 1 --branch v0.3.23 https://github.com/petergross82/libampdac.git "$RUNNER_TEMP/libampdac"
+
       - name: APK
         env:
+          AMPDAC_SRC: ${{ runner.temp }}/libampdac
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
