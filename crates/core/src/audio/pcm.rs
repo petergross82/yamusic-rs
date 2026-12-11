@@ -283,7 +283,7 @@ mod tests {
         assert!(spec.format == FMT_S16 || spec.format == FMT_S24_3 || spec.format == FMT_S32);
         assert_ne!(spec.bits, 0);
         let bytes = src.pull().unwrap().unwrap();
-        assert_eq!(bytes.len() % usize::from(spec.frame_bytes), 0);
+        assert!(bytes.len().is_multiple_of(usize::from(spec.frame_bytes)));
         assert!(!bytes.is_empty());
     }
 
@@ -297,8 +297,8 @@ mod tests {
         assert_eq!(spec.frame_bytes, 6);
         let mut max = 0i32;
         while let Some(bytes) = src.pull().unwrap() {
-            assert_eq!(bytes.len() % 6, 0);
-            for sample in bytes.chunks_exact(3) {
+            assert!(bytes.len().is_multiple_of(6));
+            for sample in bytes.as_chunks::<3>().0 {
                 let value = i32::from_le_bytes([
                     sample[0],
                     sample[1],
