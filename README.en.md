@@ -113,9 +113,18 @@ sudo apt install ./ampdac_0.3.23-1_amd64.deb
 sudo usermod -aG audio "$USER"
 ```
 
+On Fedora, RHEL 9 and openSUSE, x86_64:
+
+```bash
+sudo dnf install ./ampdac-0.3.23-1.x86_64.rpm
+sudo usermod -aG audio "$USER"
+```
+
+On openSUSE the same install is `sudo zypper install ./ampdac-0.3.23-1.x86_64.rpm`.
+
 Log in again after `usermod`, or the `audio` group does not apply. Then turn on "Direct DAC output" in the settings. Until the daemon is installed, music keeps using the normal output and the switch stays on.
 
-A ready transport package currently exists for Debian/Ubuntu amd64, plus separate Volumio and moOde packages. There is no `ampdac` package yet for Fedora, Arch or a generic ARM64 system: without the daemon, direct output does nothing. UAC1 devices, such as the Texas Instruments PCM2706, are left on the normal output. Quitting the app releases the DAC. Minimizing it does not.
+A ready transport package exists for Debian/Ubuntu amd64 and for Fedora, RHEL 9 and openSUSE (x86_64), plus separate Volumio and moOde packages. There is no `ampdac` package yet for Arch or a generic ARM64 system: without the daemon, direct output does nothing. UAC1 devices, such as the Texas Instruments PCM2706, are left on the normal output. Quitting the app releases the DAC. Minimizing it does not.
 
 <details>
 <summary><b>AppImage won't start, updating, uninstalling</b></summary>
