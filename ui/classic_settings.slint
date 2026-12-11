@@ -247,6 +247,12 @@ export component ClassicSettings inherits Rectangle {
                         on: App.log-volume;
                         clicked => { App.setting("log-volume"); }
                     }
+                    if App.linux: SwitchItem {
+                        title: T.t("Прямой вывод на ЦАП");
+                        desc: T.t("Устройство ALSA ampdac, без микшера, эквалайзера и кроссфейда");
+                        on: App.usb-dac;
+                        clicked => { App.setting("usb-dac"); }
+                    }
                     SwitchItem {
                         title: T.t("Плавный переход между треками");
                         desc: T.t("Конец трека затихает, а следующий звучит поверх него");

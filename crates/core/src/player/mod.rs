@@ -99,6 +99,8 @@ pub struct Shared {
     pub resumed: bool,
     /// Формат играющего файла: «MP3 320», «AAC».
     pub format: String,
+    /// Строка прямого ЦАП в плеере. Пусто — вывод обычный.
+    pub dac_line: String,
     /// Сколько прослушиваний принял сервер: по нему обновляется история.
     pub plays_sent: u64,
 }
@@ -142,6 +144,10 @@ pub enum Cmd {
     Crossfade(Duration),
     /// Приложение закрывается: записать в Ynison, где остановились, и ответить.
     Leave(Sender<()>),
+    /// Приложение закрыто (не свёрнуто): отпустить ЦАП и ответить.
+    Release(Sender<()>),
+    /// Прямой вывод на USB-ЦАП. Выключен — обычный системный выход.
+    UsbDac(bool),
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -230,6 +236,13 @@ impl Player {
         let (done, wait) = mpsc::channel();
         self.send(Cmd::Leave(done));
         let _ = wait.recv_timeout(Duration::from_secs(3));
+    }
+
+    /// Закрытие приложения, не сворачивание: дождаться, пока USB-сессия отпустит ЦАП.
+    pub fn release_output(&self) {
+        let (done, wait) = mpsc::channel();
+        self.send(Cmd::Release(done));
+        let _ = wait.recv_timeout(Duration::from_secs(4));
     }
 
     /// Сразу запоминаем выбранное время, иначе бегунок на миг вернётся к старой позиции.

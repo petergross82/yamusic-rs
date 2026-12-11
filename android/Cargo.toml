@@ -1,10 +1,10 @@
 [package]
 name = "yamusic-rs-android"
-version = "1.2.1"
+version = "1.3.0"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-3.0-only"
-repository = "https://github.com/SpolzerMod/yamusic-rs"
+repository = "https://github.com/petergross82/yamusic-rs"
 publish = false
 
 # Свои профили сборки и Cargo.lock, отдельно от десктопного workspace.

@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- Шрифты и шейдер волны читаются из установленной Яндекс Музыки, если она есть. -->
     <queries>
@@ -39,5 +40,10 @@
             android:name=".MediaService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <provider
+            android:name=".DacLog"
+            android:authorities="io.github.spolzermod.yamusicrs.log"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

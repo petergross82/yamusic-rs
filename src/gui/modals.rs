@@ -272,6 +272,14 @@ impl Ctx {
                 st.cfg.log_volume = on;
                 st.cfg.save();
             }
+            "usb-dac" => {
+                let on = !app.get_usb_dac();
+                app.set_usb_dac(on);
+                self.player.send(Cmd::UsbDac(on));
+                let mut st = self.st.borrow_mut();
+                st.cfg.usb_dac = on;
+                st.cfg.save();
+            }
             "crossfade" => {
                 let on = !app.get_crossfade();
                 app.set_crossfade(on);

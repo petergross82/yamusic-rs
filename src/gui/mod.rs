@@ -189,6 +189,10 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
         player.send(Cmd::Loudness(Loudness::Decibels));
     }
     player.send(Cmd::Crossfade(cfg.crossfade()));
+    #[cfg(target_os = "linux")]
+    if cfg.usb_dac {
+        player.send(Cmd::UsbDac(true));
+    }
     if let Some(t) = cfg.token.clone() {
         player.send(Cmd::Login(t));
     }
@@ -227,6 +231,7 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     app.set_wave_motion(cfg.wave_motion);
     app.set_crossfade(cfg.crossfade_secs > 0);
     app.set_crossfade_secs(cfg.crossfade_len() as i32);
+    app.set_usb_dac(cfg!(target_os = "linux") && cfg.usb_dac);
     app.set_hidden_blocks(pages::landing::hidden_titles(&cfg).into());
     let places = Rc::new(Places::default());
     places.mini.set(cfg.mini_pos.map(|[x, y]| slint::PhysicalPosition::new(x, y)));
@@ -281,6 +286,8 @@ pub fn run(start_hidden: bool) -> Result<(), slint::PlatformError> {
     }
     slint::run_event_loop_until_quit()?;
     player.leave();
+    // process::exit не вызывает Drop потока: ЦАП закрываем здесь, пока сокет ampdac ещё жив.
+    player.release_output();
     save_places(&ui, &places);
     sys::cleanup();
     // Фоновые потоки (аудио, сеть, обложки) не ждём: иначе процесс может остаться

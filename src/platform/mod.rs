@@ -1,5 +1,7 @@
 //! Системный слой десктопа: ОС, хранение токена, SMTC/MPRIS, трей, панель задач и Discord.
 
+#[cfg(target_os = "linux")]
+mod dac;
 pub mod discord;
 #[cfg(target_os = "linux")]
 pub mod mpris;
@@ -88,7 +90,10 @@ pub fn init_process() {
     #[cfg(windows)]
     smtc::register_app_id();
     #[cfg(target_os = "linux")]
-    sys::audio_identity();
+    {
+        sys::audio_identity();
+        dac::install();
+    }
 }
 
 /// Убрать значок из трея перед выходом.

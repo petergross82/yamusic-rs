@@ -56,6 +56,8 @@ pub fn bind(ui: &App, player: &Player) {
     p.set_to_end(c.add_to_end);
     p.set_wave_motion(c.wave_motion);
     p.set_crossfade(c.crossfade_secs > 0);
+    p.set_usb_dac(c.usb_dac);
+    player.send(Cmd::UsbDac(c.usb_dac));
     p.set_updates(c.check_updates);
     p.set_eq_on(c.eq_on);
     p.set_eq_preset(c.eq_preset.min(eq::PRESETS.len() - 1) as i32);
@@ -92,6 +94,10 @@ pub fn bind(ui: &App, player: &Player) {
         if crossfade != c.crossfade_secs {
             c.crossfade_secs = crossfade;
             pl.send(Cmd::Crossfade(c.crossfade()));
+        }
+        if p.get_usb_dac() != c.usb_dac {
+            c.usb_dac = p.get_usb_dac();
+            pl.send(Cmd::UsbDac(c.usb_dac));
         }
         api::ADD_TO_END.store(c.add_to_end, Relaxed);
         if p.get_updates() && !c.check_updates {
@@ -155,6 +161,10 @@ pub fn bind(ui: &App, player: &Player) {
     });
 
     p.on_link(|id| {
+        if id.as_str() == "dac-log" {
+            sys::share_dac_log(&yamusic_core::config::dac_report());
+            return;
+        }
         let url = match id.as_str() {
             "plus" => "https://plus.yandex.ru/my".to_string(),
             "support" => SUPPORT_CHAT.into(),

@@ -127,6 +127,7 @@ impl Ctx {
         app.set_loading(s.loading);
         app.set_position(s.position);
         app.set_track_format(s.format.as_str().into());
+        app.set_dac_line(s.dac_line.as_str().into());
         app.set_duration(s.duration);
         app.set_volume(s.volume);
         app.set_shuffle(s.shuffle);

@@ -20,6 +20,7 @@ export global Prof {
     in-out property <bool> to-end;
     in-out property <bool> wave-motion;
     in-out property <bool> crossfade;
+    in-out property <bool> usb-dac;
     in-out property <bool> updates;
     in-out property <bool> eq-on;
     in-out property <int> eq-preset;
@@ -481,6 +482,23 @@ component SettingsPage inherits Screen {
         }
         SetRow {
             icons: root.icons;
+            title: "Прямой вывод на ЦАП";
+            text: "USB Audio Class 2, без микшера, эквалайзера и кроссфейда";
+            kind: 1;
+            on: Prof.usb-dac;
+            clicked => {
+                Prof.usb-dac = !Prof.usb-dac;
+                Prof.changed();
+            }
+        }
+        SetRow {
+            icons: root.icons;
+            title: "Журнал ЦАП";
+            text: "Сохранить yamusic-dac.txt в «Загрузки». Не больше 256 КБ, без аккаунта и треков";
+            clicked => { Prof.link("dac-log"); }
+        }
+        SetRow {
+            icons: root.icons;
             title: "Меньше ИИ";
             text: "В рекомендациях будет реже встречаться музыка, созданная с помощью ИИ";
             kind: 1;
@@ -817,7 +835,7 @@ export component AboutPage inherits Rectangle {
         }
         Text {
             height: 72px;
-            text: "Неофициальный клиент Яндекс Музыки\ngithub.com/SpolzerMod/yamusic-rs";
+            text: "Форк с прямым выводом на ЦАП UAC2\ngithub.com/petergross82/yamusic-rs";
             color: T.fg.with-alpha(0.48);
             font-size: 15px;
             horizontal-alignment: center;

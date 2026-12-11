@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// Длина кроссфейда, когда его включают в настройках.
 pub const CROSSFADE_SECS: u32 = 6;
@@ -70,6 +70,8 @@ pub struct Config {
     pub add_to_end: bool,
     /// Пятно «Моей волны» движется. Выключено: анимация всё время тратит процессор.
     pub wave_motion: bool,
+    /// Прямой вывод PCM на USB-ЦАП. Пока выключен, играет системный микшер.
+    pub usb_dac: bool,
     /// Сколько секунд треки перетекают друг в друга; ноль — без кроссфейда.
     pub crossfade_secs: u32,
     /// Длина кроссфейда с ползунка, запоминается и при выключенном.
@@ -129,6 +131,7 @@ impl Default for Config {
             allow_explicit: true,
             add_to_end: false,
             wave_motion: false,
+            usb_dac: false,
             crossfade_secs: 0,
             crossfade_len: CROSSFADE_SECS,
             window_pos: None,
@@ -360,6 +363,104 @@ pub fn log(msg: impl AsRef<str>) {
     }
 }
 
+const DAC_LOG_HEADER: &str = "транспорт ЦАП: модель, vid/pid, частота, разрядность, alternate, ошибки шины. без аккаунта, треков и серийного номера";
+/// Дальше этого размера файл не растёт: остаётся хвост последних сессий.
+const DAC_LOG_MAX: usize = 256 * 1024;
+const DAC_LOG_KEEP: usize = 192 * 1024;
+
+/// Журнал транспорта ЦАП. Отдельный от log.txt: туда можно приложить к сообщению о
+/// несовместимом устройстве, и там нет аккаунта, треков и путей пользователя.
+/// Файл не больше 256 КБ, год прослушивания его не раздувает.
+pub fn dac_log(msg: impl AsRef<str>) {
+    let msg = redact_dac(msg.as_ref());
+    if msg.is_empty() {
+        return;
+    }
+    #[cfg(debug_assertions)]
+    eprintln!("dac: {msg}");
+    if cfg!(test) {
+        return;
+    }
+    static LOCK: Mutex<()> = Mutex::new(());
+    let Ok(_guard) = LOCK.lock() else { return };
+    let _ = std::fs::create_dir_all(dir());
+    let path = dir().join("dac.txt");
+    if std::fs::metadata(&path).map(|m| m.len() > DAC_LOG_MAX as u64).unwrap_or(false) {
+        if let Ok(data) = std::fs::read(&path) {
+            let _ = std::fs::write(&path, retain_dac_tail(&data));
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    let fresh = std::fs::metadata(&path).is_err();
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if fresh {
+            let _ = writeln!(f, "{DAC_LOG_HEADER}");
+        }
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[{t}] {msg}");
+    }
+}
+
+/// Журнал построчно, для файла yamusic-dac.txt. Переводы строк сохраняются.
+pub fn dac_report() -> String {
+    let body = std::fs::read_to_string(dir().join("dac.txt")).unwrap_or_default();
+    let mut lines = Vec::new();
+    for line in body.lines() {
+        let clean = redact_dac(line);
+        if !clean.is_empty() {
+            lines.push(clean);
+        }
+    }
+    if lines.is_empty() {
+        return "Журнал прямого вывода на ЦАП пока пуст. Включите прямой вывод и запустите трек.\n".into();
+    }
+    let mut text = lines.join("\n");
+    text.push('\n');
+    text
+}
+
+/// Оставляет заголовок и хвост, когда журнал перерос предел.
+fn retain_dac_tail(data: &[u8]) -> Vec<u8> {
+    if data.len() <= DAC_LOG_MAX {
+        return data.to_vec();
+    }
+    let from = data.len().saturating_sub(DAC_LOG_KEEP);
+    let start = data[from..].iter().position(|b| *b == b'\n').map(|i| from + i + 1).unwrap_or(from);
+    let mut out = Vec::with_capacity(DAC_LOG_HEADER.len() + 1 + data.len() - start);
+    out.extend_from_slice(DAC_LOG_HEADER.as_bytes());
+    out.push(b'\n');
+    out.extend_from_slice(&data[start..]);
+    out
+}
+
+/// Убирает из строки транспорта пути пользователя, почту и серийный номер.
+fn redact_dac(input: &str) -> String {
+    let flat = input.replace(['\n', '\r', '\t'], " ");
+    let mut out = String::with_capacity(flat.len());
+    for token in flat.split_whitespace() {
+        let low = token.to_ascii_lowercase();
+        let hide = (token.contains('@') && token.contains('.'))
+            || low.contains("/data/")
+            || low.contains("/storage/")
+            || low.contains("/sdcard/")
+            || low.contains("/home/")
+            || low.contains("/mnt/")
+            || low.contains("serial=")
+            || low.contains("iserial");
+        if hide {
+            out.push_str("[скрыто]");
+        } else {
+            out.push_str(token);
+        }
+        out.push(' ');
+    }
+    out.trim().to_string()
+}
+
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -380,4 +481,28 @@ fn bad_value_resets_only_itself() {
     assert_eq!(c.crossfade_secs, 6);
     assert_eq!(c.volume, Config::default().volume);
     assert_eq!(c.eq_gains, Config::default().eq_gains);
+}
+
+#[cfg(test)]
+#[test]
+fn dac_log_drops_personal_tokens() {
+    let line = redact_dac(
+        "open vid=08bb pid=27c6 product=\"PCM2706C\" serial=ABC12345 /data/user/0/io.app/files a@b.co",
+    );
+    assert!(line.contains("vid=08bb"));
+    assert!(line.contains("PCM2706C"));
+    assert!(!line.contains("ABC12345"));
+    assert!(!line.contains("/data/"));
+    assert!(!line.contains("a@b.co"));
+}
+
+#[cfg(test)]
+#[test]
+fn dac_log_keeps_only_the_tail() {
+    let mut data = vec![b'x'; 300 * 1024];
+    data.extend(b"\nTAIL\n");
+    let out = retain_dac_tail(&data);
+    assert!(out.len() < DAC_LOG_MAX);
+    assert!(out.starts_with(DAC_LOG_HEADER.as_bytes()));
+    assert!(out.ends_with(b"TAIL\n"));
 }

@@ -1,5 +1,6 @@
 //! Загрузка треков: скачивание, префетч следующего и запуск загруженного.
 
+use std::sync::Arc;
 use std::thread;
 use std::time::Instant;
 
@@ -100,6 +101,10 @@ impl Engine {
 
     pub(super) fn play_loaded(&mut self, (buf, src, format): Audio) {
         let Some(t) = self.q.current.clone() else { return };
+        if self.direct_on {
+            self.play_direct(buf, format, &t);
+            return;
+        }
         if !self.ensure_audio() {
             self.error("Не найдено аудиоустройство");
             self.sh().loading = false;
@@ -133,6 +138,36 @@ impl Engine {
         if let Some(pos) = resume.or_else(|| self.progress_of(&t)) {
             self.cmd(Cmd::Seek(pos));
         }
+        self.publish_soon();
+        self.prefetch_next();
+    }
+
+    fn play_direct(&mut self, buf: Arc<Buf>, format: String, t: &crate::api::Track) {
+        let resume = self.resume_at.take().filter(|(id, pos)| *id == t.id && *pos > 1.0).map(|(_, pos)| pos);
+        let pos = resume.or_else(|| self.progress_of(t)).unwrap_or(0.0);
+        self.current_buf = Some(buf);
+        self.sh().format = format;
+        self.fading = None;
+        if !self.restore_at(pos) {
+            self.loaded = true;
+            self.paused = true;
+            self.held_pos = Some(pos);
+            self.sh().loading = false;
+            let why = if self.dac_error.is_empty() {
+                "Не найдено аудиоустройство".into()
+            } else {
+                format!("ЦАП: {}", self.dac_error)
+            };
+            self.error(why);
+            return;
+        }
+        self.loaded = true;
+        self.sh().loading = false;
+        if let Some(l) = self.wave.listen.as_mut().filter(|_| !self.paused) {
+            l.go();
+        }
+        self.wave.remember_wave(&self.q.source, &self.uid, t, &self.bg);
+        self.progress_at = Instant::now();
         self.publish_soon();
         self.prefetch_next();
     }

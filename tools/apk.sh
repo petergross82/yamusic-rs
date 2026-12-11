@@ -62,10 +62,13 @@ if [ -n "${ANDROID_KEYSTORE:-}" ]; then
   "$BT/apksigner" sign $SIGN --ks "$KS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" --out "$APK" "$OUT/aligned.apk"
   rm -f "$KS"
 else
-  echo "::warning::Нет ключа выпуска: APK подписан временным ключом, в релиз он не годится"
-  KS="$OUT/debug.keystore"
-  "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KS" -storepass android -alias debug -keypass android \
-    -dname 'CN=Debug' -keyalg RSA -keysize 2048 -validity 30 >/dev/null
+  # Один и тот же отладочный ключ, иначе каждая сборка требует удаления приложения.
+  KS="android/debug.keystore"
+  if [ ! -f "$KS" ]; then
+    echo "::warning::Нет ключа выпуска: создан постоянный отладочный ключ android/debug.keystore"
+    "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KS" -storepass android -alias debug -keypass android \
+      -dname 'CN=Debug' -keyalg RSA -keysize 2048 -validity 10000 >/dev/null
+  fi
   "$BT/apksigner" sign $SIGN --ks "$KS" --ks-pass pass:android --out "$APK" "$OUT/aligned.apk"
 fi
 "$BT/apksigner" verify "$APK"

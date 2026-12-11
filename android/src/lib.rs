@@ -2,6 +2,7 @@
 
 mod blob;
 mod covers;
+mod dac;
 mod download;
 mod home;
 mod media;
@@ -137,6 +138,7 @@ fn run() -> Result<(), slint::PlatformError> {
     }
 
     let weak = ui.as_weak();
+    dac::install();
     let player = Player::spawn(std::sync::Arc::new(move || {
         media::changed();
         let weak = weak.clone();
@@ -464,6 +466,7 @@ fn sync(ui: &App, player: &Player, wave: &Rc<RefCell<Option<wave_gl::Wave>>>, qu
         Source::List { title, .. } => title.as_str(),
     };
     now.set_source(source.into());
+    now.set_dac_line(s.dac_line.as_str().into());
     let pill = match &s.source {
         Source::Wave => "",
         Source::Seed { title, .. } if !title.is_empty() => title.as_str(),

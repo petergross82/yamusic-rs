@@ -59,6 +59,10 @@ pub(super) struct Engine {
     notify: Notify,
     eq: Arc<EqParams>,
     audio: Option<(Output, Sink)>,
+    /// Прямой USB-ЦАП: включён в настройках. Пока выключен, играет обычный выход.
+    direct_on: bool,
+    direct: Option<crate::audio::dac::Stream>,
+    dac_error: String,
     fade_out: Arc<FadeOut>,
     fading: Option<Sink>,
     crossfade: Duration,
@@ -118,6 +122,9 @@ impl Engine {
             notify,
             eq,
             audio: None,
+            direct_on: false,
+            direct: None,
+            dac_error: String::new(),
             #[cfg(windows)]
             out_name: None,
             #[cfg(windows)]
@@ -226,7 +233,11 @@ impl Engine {
 
     /// Состояние движка → Shared для UI.
     pub(super) fn sync(&mut self) {
-        let playing = self.loaded && !self.paused && self.sink().map(|s| !s.is_paused()).unwrap_or(false);
+        let playing = if self.direct.is_some() {
+            self.loaded && !self.paused && self.direct.as_ref().is_some_and(|d| !d.finished())
+        } else {
+            self.loaded && !self.paused && self.sink().map(|s| !s.is_paused()).unwrap_or(false)
+        };
         let pos = if self.loaded { self.pos() } else { 0.0 };
         let upcoming = self.q.upcoming(30);
         let mut s = self.shared.lock().unwrap();
@@ -236,6 +247,7 @@ impl Engine {
             s.position = pos;
         }
         s.volume = self.volume;
+        s.dac_line = self.dac_status();
         s.repeat = self.q.repeat;
         s.shuffle = self.q.shuffle;
         s.upcoming = upcoming;
@@ -282,7 +294,14 @@ impl Engine {
             (self.notify)();
             return;
         }
-        if self.loaded && !self.paused && self.sink().map(|s| s.empty()).unwrap_or(false) {
+        if self.direct.is_some() {
+            if self.loaded && !self.paused && self.direct.as_ref().is_some_and(|d| d.finished()) {
+                self.finish_track();
+                self.sync();
+                (self.notify)();
+                return;
+            }
+        } else if self.loaded && !self.paused && self.sink().map(|s| s.empty()).unwrap_or(false) {
             self.finish_track();
             self.sync();
             (self.notify)();
@@ -322,6 +341,9 @@ impl Engine {
     }
 
     fn replay(&mut self) -> bool {
+        if self.direct_on {
+            return self.restore_at(0.0);
+        }
         let Some(buf) = self.current_buf.clone() else { return false };
         let Ok(src) = Decoded::open(buf.reader()) else { return false };
         let src = self.source(src, Duration::ZERO);
@@ -503,6 +525,18 @@ impl Engine {
                 }
                 let _ = done.send(());
             }
+            Cmd::Release(done) => {
+                // Смахивание из списка задач, не кнопка «домой»: сессия закрывается
+                // до убийства процесса, и ядро снова видит ЦАП.
+                self.paused = true;
+                let had_dac = self.direct.is_some();
+                self.direct = None;
+                if had_dac {
+                    crate::config::dac_log("выход из приложения: ЦАП отпущен");
+                }
+                self.audio = None;
+                let _ = done.send(());
+            }
             Cmd::PlayPause if self.paused => self.resume(),
             Cmd::PlayPause => {
                 self.save_progress(false);
@@ -512,16 +546,24 @@ impl Engine {
                     l.pause = true;
                 }
                 self.fading = None;
-                #[cfg(target_os = "android")]
-                {
+                if self.direct_on {
                     if self.loaded {
                         self.held_pos = Some(self.pos());
                     }
+                    self.direct = None;
                     self.audio = None;
-                }
-                #[cfg(not(target_os = "android"))]
-                if let Some(sink) = self.sink() {
-                    sink.pause();
+                } else {
+                    #[cfg(target_os = "android")]
+                    {
+                        if self.loaded {
+                            self.held_pos = Some(self.pos());
+                        }
+                        self.audio = None;
+                    }
+                    #[cfg(not(target_os = "android"))]
+                    if let Some(sink) = self.sink() {
+                        sink.pause();
+                    }
                 }
                 self.publish_soon();
             }
@@ -538,13 +580,7 @@ impl Engine {
                 }
                 self.fading = None;
                 if self.loaded {
-                    if let Some(s) = self.sink() {
-                        if let Err(e) = s.try_seek(Duration::from_secs_f32(sec.max(0.0))) {
-                            log(format!("seek: {e:?}"));
-                        }
-                    } else if self.held_pos.is_some() {
-                        self.held_pos = Some(sec.max(0.0));
-                    }
+                    self.reposition(sec);
                 }
                 self.publish_soon();
             }
@@ -617,6 +653,7 @@ impl Engine {
             }
             Cmd::AllowExplicit(allow) => self.set_allow_explicit(allow),
             Cmd::Crossfade(over) => self.crossfade = over,
+            Cmd::UsbDac(on) => self.set_usb_dac(on),
             Cmd::Shuffle(on) => {
                 if self.q.set_shuffle(on) {
                     self.prefetch = None;

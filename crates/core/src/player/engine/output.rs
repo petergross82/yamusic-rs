@@ -78,6 +78,9 @@ impl Engine {
     }
 
     pub(super) fn ensure_audio(&mut self) -> bool {
+        if self.direct.is_some() {
+            return true;
+        }
         if self.audio.is_none() {
             match open_output() {
                 Ok(out) => {
@@ -104,6 +107,9 @@ impl Engine {
     }
 
     pub(super) fn apply_volume(&self) {
+        if self.direct.is_some() {
+            return;
+        }
         let gain = self.gain();
         for s in self.sink().into_iter().chain(&self.fading) {
             s.set_volume(gain);
@@ -119,6 +125,9 @@ impl Engine {
     }
 
     pub(super) fn crossfade_due(&self) -> bool {
+        if self.direct.is_some() {
+            return false;
+        }
         if self.crossfade.is_zero() || !self.loaded || self.paused || self.fading.is_some() || self.q.repeat == Repeat::One {
             return false;
         }
@@ -145,9 +154,58 @@ impl Engine {
     }
 
     pub(super) fn pos(&self) -> f32 {
+        if let Some(direct) = &self.direct {
+            return direct.position();
+        }
         match self.sink() {
             Some(s) => s.get_pos().as_secs_f32(),
             None => self.held_pos.unwrap_or(0.0),
+        }
+    }
+
+    /// Поставить текущий трек на обычный выход. ЦАП при этом не трогаем.
+    pub(super) fn restore_speakers(&mut self, pos: f32) -> bool {
+        let Some(buf) = self.current_buf.clone() else { return false };
+        if !self.ensure_audio() {
+            return false;
+        }
+        let Ok(src) = Decoded::open(buf.reader()) else { return false };
+        let src = self.source(src, Duration::ZERO);
+        let (vol, paused) = (self.gain(), self.paused);
+        let Some(sink) = self.sink() else { return false };
+        sink.pause();
+        sink.set_volume(vol);
+        sink.append(src);
+        if let Err(e) = sink.try_seek(Duration::from_secs_f32(pos)) {
+            log(format!("seek: {e:?}"));
+        }
+        if !paused {
+            sink.play();
+        }
+        self.held_pos = None;
+        self.loaded = true;
+        true
+    }
+
+    /// Перемотка: открытый ЦАП переоткрывается, иначе двигается обычный выход.
+    pub(super) fn reposition(&mut self, pos: f32) {
+        let pos = pos.max(0.0);
+        if self.direct.is_some() {
+            if self.paused {
+                self.held_pos = Some(pos);
+            } else if !self.restore_direct(pos) && !self.restore_speakers(pos) {
+                self.paused = true;
+                self.held_pos = Some(pos);
+                self.error(format!("ЦАП: {}", self.dac_error));
+            }
+            return;
+        }
+        if let Some(s) = self.sink() {
+            if let Err(e) = s.try_seek(Duration::from_secs_f32(pos)) {
+                log(format!("seek: {e:?}"));
+            }
+        } else if self.held_pos.is_some() {
+            self.held_pos = Some(pos);
         }
     }
 
@@ -171,7 +229,7 @@ impl Engine {
         let playing = self.loaded
             && !self.paused
             && self.current_buf.as_ref().is_some_and(|b| b.done())
-            && self.sink().is_some_and(|s| !s.empty());
+            && (self.direct.as_ref().is_some_and(|d| !d.finished()) || self.sink().is_some_and(|s| !s.empty()));
         if !playing || pos != self.stall.0 {
             self.stall = (pos, Instant::now());
             return;
@@ -185,7 +243,11 @@ impl Engine {
     }
 
     pub(super) fn check_broken(&mut self) {
-        if !self.audio.as_ref().is_some_and(|(out, _)| out.broken()) {
+        let direct_broken = self.direct.as_ref().is_some_and(|d| d.failed());
+        if direct_broken {
+            self.dac_error = self.direct.as_ref().map(|d| d.error()).unwrap_or_default();
+        }
+        if !direct_broken && !self.audio.as_ref().is_some_and(|(out, _)| out.broken()) {
             return;
         }
         let again = self.broke_at.is_some_and(|at| at.elapsed() < BROKEN_AGAIN);
@@ -197,6 +259,7 @@ impl Engine {
 
     fn reopen_output(&mut self, pos: f32, available: bool) {
         self.audio = None;
+        self.direct = None;
         self.fading = None;
         #[cfg(windows)]
         {
@@ -219,33 +282,83 @@ impl Engine {
     }
 
     pub(super) fn restore_at(&mut self, pos: f32) -> bool {
-        let Some(buf) = self.current_buf.clone() else { return false };
-        if !self.ensure_audio() {
-            return false;
+        if self.direct_on && self.restore_direct(pos) {
+            return true;
         }
-        let Ok(src) = Decoded::open(buf.reader()) else { return false };
-        let src = self.source(src, Duration::ZERO);
-        let (vol, paused) = (self.gain(), self.paused);
-        let Some(sink) = self.sink() else { return false };
-        sink.pause();
-        sink.set_volume(vol);
-        sink.append(src);
-        if let Err(e) = sink.try_seek(Duration::from_secs_f32(pos)) {
-            log(format!("seek: {e:?}"));
-        }
-        if !paused {
-            sink.play();
-        }
-        self.held_pos = None;
-        true
+        self.restore_speakers(pos)
     }
 
     pub(super) fn stop_audio(&mut self) {
+        self.direct = None;
         if let Some(s) = self.sink() {
             s.clear();
         }
         self.fading = None;
         self.loaded = false;
         self.held_pos = None;
+    }
+
+    pub(super) fn dac_status(&self) -> String {
+        if !self.direct_on {
+            return String::new();
+        }
+        if let Some(direct) = &self.direct {
+            return direct.line.clone();
+        }
+        if self.dac_error.is_empty() {
+            "ЦАП · включён".into()
+        } else if self.audio.is_some() {
+            format!("ЦАП · {} · обычный выход", self.dac_error)
+        } else {
+            format!("ЦАП · {}", self.dac_error)
+        }
+    }
+
+    pub(super) fn set_usb_dac(&mut self, on: bool) {
+        if self.direct_on == on {
+            return;
+        }
+        let pos = if self.loaded { Some(self.pos()) } else { None };
+        self.direct_on = on;
+        self.dac_error.clear();
+        self.direct = None;
+        self.audio = None;
+        self.fading = None;
+        if let Some(pos) = pos.filter(|_| self.loaded && !self.paused) {
+            if !self.restore_at(pos) {
+                self.paused = true;
+                self.held_pos = Some(pos);
+            }
+        } else if let Some(pos) = pos {
+            self.held_pos = Some(pos);
+        }
+    }
+
+    pub(super) fn restore_direct(&mut self, pos: f32) -> bool {
+        let Some(buf) = self.current_buf.clone() else { return false };
+        let format = self.sh().format.clone();
+        self.held_pos = Some(pos);
+        self.direct = None;
+        self.audio = None;
+        if self.paused {
+            self.loaded = true;
+            self.dac_error.clear();
+            return true;
+        }
+        match crate::audio::dac::Stream::open(buf.reader(), pos, &format) {
+            Ok(stream) => {
+                self.dac_error.clear();
+                self.direct = Some(stream);
+                self.loaded = true;
+                self.held_pos = None;
+                true
+            }
+            Err(e) => {
+                log(format!("ЦАП: {e}"));
+                self.dac_error = e;
+                self.direct = None;
+                false
+            }
+        }
     }
 }

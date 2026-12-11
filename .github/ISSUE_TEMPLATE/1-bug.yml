@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Сначала проверьте [последнюю версию](https://github.com/SpolzerMod/yamusic-rs/releases/latest) и [старые issue](https://github.com/SpolzerMod/yamusic-rs/issues?q=is%3Aissue). Расхождение с оригиналом — в форму «Не как в оригинале», безопасность токена и обновлений — в [Report a vulnerability](https://github.com/SpolzerMod/yamusic-rs/security/advisories/new). Issues in English are welcome too.
+        Сначала проверьте [последнюю версию этого форка](https://github.com/petergross82/yamusic-rs/releases/latest). Прямой вывод на ЦАП — форма «ЦАП», к ней нужен файл `yamusic-dac.txt`. Внешний вид и расхождение с официальным приложением сюда не присылайте: это [основной проект](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose). Issues in English are welcome too.
 
   - type: dropdown
     id: platform

@@ -2,19 +2,18 @@
 
 <img src="docs/logo.png" width="112" height="112" alt="">
 
-# Yandex Music RS
+# Yandex Music RS · DAC
 
-Yandex Music in a single 26 MB exe: the same interface, 13 times less memory.
+A fork of the [main project](https://github.com/SpolzerMod/yamusic-rs) with direct PCM output to a USB Audio Class 2 DAC.
 
 [Русский](README.md) · **English**
 
-[![Release](https://img.shields.io/github/v/release/SpolzerMod/yamusic-rs?color=ffd60a&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/SpolzerMod/yamusic-rs/total?color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases)
-[![Stars](https://img.shields.io/github/stars/SpolzerMod/yamusic-rs?color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/stargazers)
+[![Release](https://img.shields.io/github/v/release/petergross82/yamusic-rs?color=ffd60a&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/petergross82/yamusic-rs/total?color=2b2b30&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/releases)
+[![Stars](https://img.shields.io/github/stars/petergross82/yamusic-rs?color=2b2b30&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/stargazers)
 
-<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe"><img height="40" alt="Download for Windows" src="https://img.shields.io/badge/Windows-download%20.exe-ffd60a?style=for-the-badge&logo=windows&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
 <a href="#linux"><img height="40" alt="Linux: deb, rpm, AppImage" src="https://img.shields.io/badge/Linux-deb%20%C2%B7%20rpm%20%C2%B7%20AppImage-ffd60a?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
-<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk"><img height="40" alt="Download for Android" src="https://img.shields.io/badge/Android-download%20.apk-ffd60a?style=for-the-badge&logo=android&logoColor=white&labelColor=1c1c1f"></a>
+<a href="https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk"><img height="40" alt="Download for Android" src="https://img.shields.io/badge/Android-download%20.apk-ffd60a?style=for-the-badge&logo=android&logoColor=white&labelColor=1c1c1f"></a>
 
 <br><br>
 
@@ -26,9 +25,14 @@ Yandex Music in a single 26 MB exe: the same interface, 13 times less memory.
 
 <br>
 
+> This repository exists for direct output to a UAC2 DAC. The equalizer, crossfade and the system mixer are not on that path. Appearance, the catalogue, lyrics, My Wave and the rest of the app do not belong here: report those to the [main project](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+>
+> If the DAC sounds wrong, clicks, will not open or picks the wrong mode, open an [issue here](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml) and attach `yamusic-dac.txt`. The report is anonymized: no account, track titles, paths or serial number, and the file stays under 256 KB. On Android, Settings → DAC log saves it to Downloads. On Linux it is already at `~/.config/yamusic-rs/dac.txt`.
+
 The official Yandex Music desktop app is a website inside Electron: seven processes and about 850 MB
 of RAM. RS copies it down to the pixel, with the same fonts, colours and pages, but it is written
-in Rust and draws its own window. One file, one process, 64 MB. Builds for Windows, Linux and Android.
+in Rust and draws its own window. One file, one process, 64 MB. This fork publishes Linux and Android builds.
+There is no Windows build here: direct output was not ported, and the exe stays in the [main project](https://github.com/SpolzerMod/yamusic-rs/releases/latest).
 
 This is an unofficial project, not affiliated with Yandex. You need your Yandex account, and Yandex
 Plus for full-length tracks, just like in the official app. The interface is in Russian, English,
@@ -82,27 +86,7 @@ playing in the background. Your numbers will differ, the gap stays about the sam
 
 ### Windows
 
-1. Download [`yamusic-rs.exe`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe)
-   and put it in any folder. There is no installer, it's all one file.
-2. Run it. The app shows a code: enter it at [ya.ru/device](https://ya.ru/device) from any device.
-
-The exe isn't signed, so SmartScreen may say "Windows protected your PC" on first launch. Click
-"More info", then "Run anyway". The exe is built by GitHub Actions from source, see
-[how to check](#how-do-i-check-the-exe-was-built-from-this-source).
-
-<details>
-<summary><b>Updating and uninstalling</b></summary>
-
-<br>
-
-The app checks for new versions itself. The "Update" button downloads the new exe, checks its
-SHA-256 against the release and restarts. If the folder isn't writable (like `Program Files`), it
-opens the release page and you replace the file by hand.
-
-To uninstall: turn off autostart in the settings if you enabled it, delete `yamusic-rs.exe` and the
-`%APPDATA%\yamusic-rs` folder with settings and cache. Downloaded tracks are in `Music\Яндекс Музыка`.
-
-</details>
+This fork does not publish Windows builds. Direct DAC output was not ported there. The app without that feature is the [main project's exe](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe).
 
 ### Linux
 
@@ -111,10 +95,27 @@ To uninstall: turn off autostart in the settings if you enabled it, delete `yamu
 | Debian, Ubuntu, Mint | `yamusic-rs_<version>-1_amd64.deb` | `sudo apt install ./yamusic-rs_*.deb` |
 | Fedora, openSUSE | `yamusic-rs-<version>-1.x86_64.rpm` | `sudo dnf install ./yamusic-rs-*.rpm` |
 | Arch | [`PKGBUILD`](packaging/aur/PKGBUILD) | `makepkg -si` |
-| Anything else | [`yamusic-rs-x86_64.AppImage`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-x86_64.AppImage) | `chmod +x` and run |
+| Anything else | [`yamusic-rs-x86_64.AppImage`](https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-x86_64.AppImage) | `chmod +x` and run |
 
 For ARM (Raspberry Pi 4/5, Asahi Linux) use the same files with `arm64` or `aarch64` in the name.
 The app shows up in the menu as "Яндекс Музыка RS", sign-in is the same code.
+
+The package name matches the main project and replaces it. After that, the in-app updater follows this fork, not SpolzerMod.
+
+#### Direct DAC output
+
+The player does not open USB itself. It writes PCM to the ALSA device `ampdac`. That device is owned by the daemon from the [ampdac](https://github.com/petergross82/libampdac) package. You need **0.3.23 or newer**: on Thesycon firmware (USB vendor ID `152a`) that release does not open the 32-bit alternate, which plays the low byte as audio.
+
+On Debian and Ubuntu amd64:
+
+```bash
+sudo apt install ./ampdac_0.3.23-1_amd64.deb
+sudo usermod -aG audio "$USER"
+```
+
+Log in again after `usermod`, or the `audio` group does not apply. Then turn on "Direct DAC output" in the settings. Until the daemon is installed, music keeps using the normal output and the switch stays on.
+
+A ready transport package currently exists for Debian/Ubuntu amd64, plus separate Volumio and moOde packages. There is no `ampdac` package yet for Fedora, Arch or a generic ARM64 system: without the daemon, direct output does nothing. UAC1 devices, such as the Texas Instruments PCM2706, are left on the normal output. Quitting the app releases the DAC. Minimizing it does not.
 
 <details>
 <summary><b>AppImage won't start, updating, uninstalling</b></summary>
@@ -132,22 +133,23 @@ Remove it with `apt remove` or `dnf remove`. Settings are in `~/.config/yamusic-
 
 ### Android
 
-Download [`yamusic-rs-arm64-v8a.apk`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk)
+Download [`yamusic-rs-arm64-v8a.apk`](https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk)
 on your phone, allow installs from your browser or file manager and sign in with the code at
 [ya.ru/device](https://ya.ru/device). Music keeps playing in the background and is controlled from
-the notification. New versions show up in the profile, the APK installs over the old one.
+the notification. New versions show up in the profile.
+
+This APK is signed with the fork's key, so it will not install over the main project's build. Uninstall that build first: the app's local settings go away, downloaded tracks in Music stay, and you sign in again. Later builds of this fork install over each other.
+
+The DAC transport is inside the APK. No separate package. Turn on Settings → Direct DAC output and allow USB access. A UAC1 DAC is not used; playback stays on the normal output. Swipe the app away from the recent-apps list to release the DAC. Home does not release it. The report file is Settings → DAC log, saved to Downloads as `yamusic-dac.txt`.
 
 ## Platforms
 
 | System | |
 | :--- | :--- |
-| **Windows 11** x64 | Main platform, every version is tested. |
-| **Windows 10** x64 | Works, not tested regularly. Window corners are square. |
-| **Linux** x86_64 and ARM64 | glibc 2.35+: Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora, openSUSE, Arch. Wayland and X11. |
+| **Windows** | Not published by this fork. The exe without direct output is in the main project. |
+| **Linux** x86_64 and ARM64 | glibc 2.35+: Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora, openSUSE, Arch. Wayland and X11. Direct output also needs the `ampdac` daemon. |
 | **Android** 8+ | 64-bit ARM. |
 | Aurora OS | Unofficial build by [danilvoe](https://github.com/danilvoe/yamusic-rs/releases), not tested by us. |
-| Windows on ARM | Should work through x64 emulation, not tested. |
-| Windows 7 and 8.1 | Not supported: current Rust doesn't build for them. |
 | macOS | Not planned. |
 
 RS takes fonts and icons from the installed official app, or downloads them once from
@@ -190,13 +192,11 @@ Yes, `yamusic-rs.exe --tray`. A second launch doesn't open a second copy, it sho
 
 #### Something broke
 
-The log is in `%APPDATA%\yamusic-rs\log.txt`, on Linux in `~/.config/yamusic-rs/log.txt`. The
-Yandex API is unofficial and changes sometimes. Open an [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose),
-the form tells you what to attach. Questions go to [discussions](https://github.com/SpolzerMod/yamusic-rs/discussions/categories/q-a).
+The general log is in `%APPDATA%\yamusic-rs\log.txt`, and on Linux in `~/.config/yamusic-rs/log.txt`. The DAC journal is a separate `dac.txt` in the same folder. On Android, DAC log saves it. The Yandex API is unofficial and changes sometimes. A direct-output bug belongs in an [issue on this fork](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml) with `yamusic-dac.txt` attached. Appearance, the catalogue and “not like the official app” belong in the [main project's issues](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
 
 ## Contributing
 
-Found a bug or a mismatch with the original? Open an [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+A DAC bug belongs in an [issue on this fork](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml), with `yamusic-dac.txt` attached. A UI mismatch belongs in the [main project](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
 If it's about token or update security, don't use issues, use
 [Report a vulnerability](https://github.com/SpolzerMod/yamusic-rs/security/advisories/new).
 
@@ -216,7 +216,7 @@ RS is free and has no ads. If it's useful to you, you can chip in via
 ## Development
 
 ```bash
-git clone https://github.com/SpolzerMod/yamusic-rs
+git clone https://github.com/petergross82/yamusic-rs
 cd yamusic-rs
 cargo run-fast
 ```

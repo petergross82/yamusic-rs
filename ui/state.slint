@@ -132,6 +132,8 @@ export global App {
     in property <bool> wave-context;
     // Формат играющего файла, как у мода PulseSync: «MP3 320».
     in property <string> track-format;
+    // Строка прямого ЦАП. Пусто — играет обычный выход.
+    in property <string> dac-line;
     in property <[WaveSettingGroup]> wave-settings;
     in-out property <bool> wave-settings-open;
     in property <[RadioItem]> radio-tiles;
@@ -493,6 +495,8 @@ export global App {
     in property <bool> wave-motion;
     in property <bool> crossfade;
     in property <int> crossfade-secs;
+    // Прямой вывод в ALSA ampdac. На других системах переключатель скрыт.
+    in property <bool> usb-dac;
     // Режим работы: «Плавный» — анимации и кэш слоёв, «Лёгкий» — без них.
     in property <bool> motion: true;
     // Плавная прокрутка (`src/gui/wheel.rs`) отдаёт щелчок колёсика десятками мелких сдвигов

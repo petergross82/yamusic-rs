@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Внешний вид, каталог, текст, волна
+    url: https://github.com/SpolzerMod/yamusic-rs/issues/new/choose
+    about: Этот форк только про прямой вывод на ЦАП. Такие отчёты — в основной проект.
   - name: Вопрос
     url: https://github.com/SpolzerMod/yamusic-rs/discussions/categories/q-a
     about: Как что-то сделать, где что лежит, почему так задумано — в обсуждения.

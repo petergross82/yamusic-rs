@@ -174,8 +174,21 @@ export component PlayerBar inherits Rectangle {
             TransportButton { x: c + 72px; y: 24px; icon: App.repeat == 2 ? Icons.repeat-one : Icons.repeat; tip: App.repeat == 2 ? T.t("Повтор трека") : T.t("Повтор"); enabled: on && !App.nonmusic; active: App.repeat > 0; ink-hover: self.ink; clicked => { App.cycle-repeat(); } }
             BarButton { x: c + 120px; y: 18px; width: 44px; height: 44px; icon: App.liked ? Icons.liked : Icons.like; tip: T.t("Нравится"); animate-like: true; enabled: on; clicked => { App.like(); } }
 
+            if on && App.dac-line != "": Label {
+                x: c + 176px;
+                y: 24px;
+                height: 32px;
+                width: max(0px, parent.width - 201px - self.x);
+                visible: self.width > 48px;
+                text: App.dac-line;
+                overflow: elide;
+                vertical-alignment: center;
+                font-size: Theme.font-size-label-s;
+                font-weight: 500;
+                color: #ffffff99;
+            }
             // По высоте кнопок справа (y 24, 32 px), чтобы надпись стояла на их середине.
-            if on && App.track-format != "": Label {
+            if on && App.dac-line == "" && App.track-format != "": Label {
                 x: parent.width - 201px - self.width;
                 visible: self.x >= c + 172px;
                 y: 24px;

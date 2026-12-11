@@ -1,11 +1,11 @@
 [package]
 name = "yamusic-rs"
-version = "1.2.1"
+version = "1.3.0"
 edition = "2021"
 rust-version = "1.95"
 license = "GPL-3.0-only"
-description = "Яндекс Музыка RS — неофициальный клиент Яндекс Музыки на Rust"
-repository = "https://github.com/SpolzerMod/yamusic-rs"
+description = "Форк Яндекс Музыки RS с прямым выводом PCM на ЦАП UAC2"
+repository = "https://github.com/petergross82/yamusic-rs"
 
 [workspace]
 members = [".", "crates/core"]
@@ -64,6 +64,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Прямой вывод на ЦАП: ALSA-устройство ampdac. USB открывает пакет ampdac, не этот бинарник.
+alsa = "0.9"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
 # MPRIS на zbus 5, как у slint: второй копии zbus в сборке нет. async-io и futures-lite
 # приходят вместе с zbus и нужны для таймера и ожидания двух задач без tokio.
@@ -98,12 +100,12 @@ incremental = true
 # Пакет для Debian и Ubuntu: `cargo deb` (cargo install cargo-deb).
 # X11, Wayland и xkbcommon winit открывает сам во время работы, dpkg-shlibdeps их не видит.
 [package.metadata.deb]
-maintainer = "Spolzer <132726602+SpolzerMod@users.noreply.github.com>"
-copyright = "2026 Spolzer"
+maintainer = "Peter <petergross82@users.noreply.github.com>"
+copyright = "2026 Spolzer; DAC fork 2026 Peter"
 section = "sound"
-extended-description = "Неофициальный клиент Яндекс Музыки на Rust и Slint, без Electron."
+extended-description = "Форк неофициального клиента Яндекс Музыки с прямым выводом PCM на ЦАП UAC2. Основан на проекте Spolzer."
 depends = "$auto, libx11-6, libx11-xcb1, libxcursor1, libxrandr2, libxi6, libxcb1, libxcb-shm0, libxkbcommon0, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0"
-recommends = "xdg-utils, zenity | kdialog"
+recommends = "xdg-utils, zenity | kdialog, ampdac"
 assets = [
     ["target/release/yamusic-rs", "usr/bin/", "755"],
     ["packaging/yamusic-rs.desktop", "usr/share/applications/", "644"],
@@ -145,3 +147,4 @@ assets = [
 [package.metadata.generate-rpm.recommends]
 xdg-utils = "*"
 "(zenity or kdialog)" = "*"
+ampdac = "*"

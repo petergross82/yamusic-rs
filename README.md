@@ -2,19 +2,18 @@
 
 <img src="docs/logo.png" width="112" height="112" alt="">
 
-# Яндекс Музыка RS
+# Яндекс Музыка RS · ЦАП
 
-Яндекс Музыка в одном exe на 26 МБ: тот же интерфейс, но в 13 раз меньше памяти.
+Форк [основного проекта](https://github.com/SpolzerMod/yamusic-rs) с прямым выводом PCM на ЦАП USB Audio Class 2.
 
 **Русский** · [English](README.en.md)
 
-[![Релиз](https://img.shields.io/github/v/release/SpolzerMod/yamusic-rs?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=ffd60a&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases/latest)
-[![Скачиваний](https://img.shields.io/github/downloads/SpolzerMod/yamusic-rs/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/releases)
-[![Звёзды](https://img.shields.io/github/stars/SpolzerMod/yamusic-rs?label=%D0%B7%D0%B2%D1%91%D0%B7%D0%B4&color=2b2b30&labelColor=1c1c1f)](https://github.com/SpolzerMod/yamusic-rs/stargazers)
+[![Релиз](https://img.shields.io/github/v/release/petergross82/yamusic-rs?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7&color=ffd60a&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/releases/latest)
+[![Скачиваний](https://img.shields.io/github/downloads/petergross82/yamusic-rs/total?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B8%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9&color=2b2b30&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/releases)
+[![Звёзды](https://img.shields.io/github/stars/petergross82/yamusic-rs?label=%D0%B7%D0%B2%D1%91%D0%B7%D0%B4&color=2b2b30&labelColor=1c1c1f)](https://github.com/petergross82/yamusic-rs/stargazers)
 
-<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe"><img height="40" alt="Скачать для Windows" src="https://img.shields.io/badge/Windows-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20.exe-ffd60a?style=for-the-badge&logo=windows&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
 <a href="#linux"><img height="40" alt="Linux: deb, rpm, AppImage" src="https://img.shields.io/badge/Linux-deb%20%C2%B7%20rpm%20%C2%B7%20AppImage-ffd60a?style=for-the-badge&logo=linux&logoColor=white&labelColor=1c1c1f"></a>&nbsp;
-<a href="https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk"><img height="40" alt="Скачать для Android" src="https://img.shields.io/badge/Android-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20.apk-ffd60a?style=for-the-badge&logo=android&logoColor=white&labelColor=1c1c1f"></a>
+<a href="https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk"><img height="40" alt="Скачать для Android" src="https://img.shields.io/badge/Android-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20.apk-ffd60a?style=for-the-badge&logo=android&logoColor=white&labelColor=1c1c1f"></a>
 
 <br><br>
 
@@ -26,9 +25,14 @@
 
 <br>
 
+> Этот репозиторий существует ради прямого вывода на ЦАП UAC2. Эквалайзер, кроссфейд и системный микшер на этом пути не используются. Внешний вид, каталог, тексты песен, «Моя волна» и остальные вопросы приложения сюда присылать не нужно: для них есть [основной проект](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+>
+> Если ЦАП звучит не так, щёлкает, не открывается или выбирает не тот режим, откройте [issue здесь](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml) и приложите файл `yamusic-dac.txt`. Отчёт обезличен: в нём нет аккаунта, названий треков, путей и серийного номера, файл не больше 256 КБ. На Android он сохраняется из «Настройки → Журнал ЦАП» в «Загрузки». На Linux он уже лежит в `~/.config/yamusic-rs/dac.txt`.
+
 Официальная Яндекс Музыка для компьютера — это сайт внутри Electron: семь процессов и около 850 МБ
 памяти. RS повторяет её до пикселя, с теми же шрифтами, цветами и страницами, но написана на Rust
-и рисует окно сама. Один файл, один процесс, 64 МБ. Есть сборки для Windows, Linux и Android.
+и рисует окно сама. Один файл, один процесс, 64 МБ. Этот форк публикует сборки для Linux и Android.
+Windows здесь нет: прямой вывод туда не переносился, exe остаётся в [основном проекте](https://github.com/SpolzerMod/yamusic-rs/releases/latest).
 
 Проект неофициальный и с Яндексом не связан. Нужен ваш аккаунт Яндекса, а для полных треков — Плюс,
 как и в официальном приложении. Интерфейс на русском, английском, узбекском или казахском, тоже как
@@ -82,28 +86,7 @@ Windows 11, Core i3-13100, 2560×1440 с масштабом 125%, окно 1280�
 
 ### Windows
 
-1. Скачайте [`yamusic-rs.exe`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe)
-   и положите в любую папку. Установщика нет, всё в одном файле.
-2. Запустите. Приложение покажет код: введите его на [ya.ru/device](https://ya.ru/device)
-   с компьютера или телефона.
-
-У exe нет цифровой подписи, поэтому SmartScreen при первом запуске может сказать «Windows защитила
-ваш компьютер». Нажмите «Подробнее» и «Выполнить в любом случае». Exe собирается на GitHub Actions
-из исходников, как это проверить — [в вопросах](#как-проверить-что-exe-собран-из-этих-исходников).
-
-<details>
-<summary><b>Обновление и удаление</b></summary>
-
-<br>
-
-Приложение само проверяет новые версии. Кнопка «Обновить» скачивает новый exe, сверяет SHA-256
-с релизом и перезапускается. Если папка закрыта для записи (например, `Program Files`), откроется
-страница релиза, и файл можно заменить руками.
-
-Чтобы удалить: выключите автозапуск в настройках, если включали, удалите `yamusic-rs.exe` и папку
-`%APPDATA%\yamusic-rs` с настройками и кэшем. Скачанные треки лежат в `Музыка\Яндекс Музыка`.
-
-</details>
+Сборок Windows в этом форке нет. Прямой вывод на ЦАП туда не делался. Приложение без этой функции — [exe основного проекта](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs.exe).
 
 ### Linux
 
@@ -112,10 +95,27 @@ Windows 11, Core i3-13100, 2560×1440 с масштабом 125%, окно 1280�
 | Debian, Ubuntu, Mint | `yamusic-rs_<версия>-1_amd64.deb` | `sudo apt install ./yamusic-rs_*.deb` |
 | Fedora, openSUSE | `yamusic-rs-<версия>-1.x86_64.rpm` | `sudo dnf install ./yamusic-rs-*.rpm` |
 | Arch | [`PKGBUILD`](packaging/aur/PKGBUILD) | `makepkg -si` |
-| Любая другая | [`yamusic-rs-x86_64.AppImage`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-x86_64.AppImage) | `chmod +x` и запустить |
+| Любая другая | [`yamusic-rs-x86_64.AppImage`](https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-x86_64.AppImage) | `chmod +x` и запустить |
 
 Для ARM (Raspberry Pi 4/5, Asahi Linux) — те же файлы с `arm64` или `aarch64` в имени. В меню
 приложение называется «Яндекс Музыка RS», вход так же по коду.
+
+Пакет называется так же, как в основном проекте, и встаёт вместо него. Встроенное обновление после этого смотрит релизы этого форка, а не SpolzerMod.
+
+#### Прямой вывод на ЦАП
+
+Плеер USB не открывает. Он пишет PCM в ALSA-устройство `ampdac`, а устройство держит демон из пакета [ampdac](https://github.com/petergross82/libampdac). Нужна версия **0.3.23 или новее**: в ней прошивка Thesycon (USB vendor ID `152a`) не открывает 32-битный alternate, который играет младший байт как звук.
+
+На Debian и Ubuntu amd64:
+
+```bash
+sudo apt install ./ampdac_0.3.23-1_amd64.deb
+sudo usermod -aG audio "$USER"
+```
+
+После `usermod` нужен новый вход, иначе группа `audio` не применится. Затем в настройках включите «Прямой вывод на ЦАП». Пока демона нет, музыка идёт обычным выходом, переключатель при этом не сбрасывается.
+
+Готовый пакет транспорта сейчас есть для Debian/Ubuntu amd64 и отдельно для Volumio и moOde. Для Fedora, Arch и обычного ARM64 пакета `ampdac` в релизе нет: без демона прямой вывод не заработает. UAC1, например Texas Instruments PCM2706, транспорт не берёт, такие ЦАП остаются на обычном выходе. Закрытие приложения отпускает ЦАП, сворачивание — нет.
 
 <details>
 <summary><b>AppImage не запускается, обновление, удаление</b></summary>
@@ -133,22 +133,23 @@ Windows 11, Core i3-13100, 2560×1440 с масштабом 125%, окно 1280�
 
 ### Android
 
-Скачайте [`yamusic-rs-arm64-v8a.apk`](https://github.com/SpolzerMod/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk)
+Скачайте [`yamusic-rs-arm64-v8a.apk`](https://github.com/petergross82/yamusic-rs/releases/latest/download/yamusic-rs-arm64-v8a.apk)
 на телефон, разрешите установку из браузера или файлового менеджера и войдите по коду на
 [ya.ru/device](https://ya.ru/device). Музыка играет в фоне и управляется из шторки. Новую версию
-приложение предложит в профиле, APK ставится поверх с сохранением входа и настроек.
+приложение предложит в профиле.
+
+Подпись этого APK не совпадает с основным проектом, поэтому поверх официальной сборки он не встанет. Сначала удалите ту сборку: локальные настройки приложения пропадут, скачанные треки в папке «Музыка» останутся, войти по коду нужно снова. Следующие версии этого форка ставятся поверх друг друга.
+
+Транспорт ЦАП уже внутри APK, отдельный пакет не нужен. Включите «Настройки → Прямой вывод на ЦАП» и разрешите доступ к USB. ЦАП UAC1 не используется, звук тогда идёт обычным выходом. Смахните приложение из списка недавно открытых, чтобы отпустить ЦАП. Кнопка «Домой» его не отпускает. Журнал для отчёта: «Настройки → Журнал ЦАП», файл `yamusic-dac.txt` в «Загрузках».
 
 ## Где работает
 
 | Система | |
 | :--- | :--- |
-| **Windows 11** x64 | Основная, проверяется каждая версия. |
-| **Windows 10** x64 | Работает, регулярно не проверяется. Углы окна прямые. |
-| **Linux** x86_64 и ARM64 | glibc 2.35+: Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora, openSUSE, Arch. Wayland и X11. |
+| **Windows** | В этом форке не публикуется. Exe без прямого вывода — в основном проекте. |
+| **Linux** x86_64 и ARM64 | glibc 2.35+: Ubuntu 22.04+, Debian 12+, Mint 21+, Fedora, openSUSE, Arch. Wayland и X11. Прямой вывод ещё требует демон `ampdac`. |
 | **Android** 8+ | 64-битный ARM. |
 | Аврора ОС | Неофициальная сборка от [danilvoe](https://github.com/danilvoe/yamusic-rs/releases), мы её не проверяем. |
-| Windows на ARM | Должна работать через эмуляцию x64, не проверялась. |
-| Windows 7 и 8.1 | Не поддерживается: текущий Rust под них не собирает. |
 | macOS | Не планируется. |
 
 Шрифты и иконки RS берёт из установленного официального приложения, а если его нет — один раз
@@ -190,13 +191,11 @@ RS — обычная программа: интерфейс на [Slint](https:
 
 #### Что-то сломалось
 
-Лог лежит в `%APPDATA%\yamusic-rs\log.txt`, на Linux в `~/.config/yamusic-rs/log.txt`. API Яндекса
-неофициальный и иногда меняется. Откройте [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose),
-форма подскажет, что приложить. Просто вопрос — в [обсуждения](https://github.com/SpolzerMod/yamusic-rs/discussions/categories/q-a).
+Общий лог лежит в `%APPDATA%\yamusic-rs\log.txt`, на Linux в `~/.config/yamusic-rs/log.txt`. Журнал ЦАП — отдельный файл `dac.txt` в той же папке, на Android его сохраняет «Журнал ЦАП». API Яндекса неофициальный и иногда меняется. Ошибка прямого вывода — [issue этого форка](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml) с приложенным `yamusic-dac.txt`. Внешний вид, каталог и поведение как в официальном приложении — [issue основного проекта](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
 
 ## Как помочь
 
-Нашли ошибку или расхождение с оригиналом — откройте [issue](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+Ошибка ЦАП — [issue этого форка](https://github.com/petergross82/yamusic-rs/issues/new?template=0-dac.yml) и файл `yamusic-dac.txt`. Расхождение интерфейса с оригиналом — [issue основного проекта](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
 Если дело в безопасности токена или обновлений, пишите не в issue, а через
 [Report a vulnerability](https://github.com/SpolzerMod/yamusic-rs/security/advisories/new).
 
@@ -216,7 +215,7 @@ RS бесплатный и без рекламы. Если пригодился,
 ## Разработка
 
 ```bash
-git clone https://github.com/SpolzerMod/yamusic-rs
+git clone https://github.com/petergross82/yamusic-rs
 cd yamusic-rs
 cargo run-fast
 ```

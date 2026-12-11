@@ -1,0 +1,57 @@
+name: ЦАП
+description: Прямой вывод на ЦАП UAC2 звучит не так, не открывается или выбирает не тот режим
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Эта форма только про прямой вывод. Внешний вид, каталог, тексты, «Моя волна» и расхождение с официальным приложением сюда не относятся: это [основной проект](https://github.com/SpolzerMod/yamusic-rs/issues/new/choose).
+
+        Приложите файл `yamusic-dac.txt`. Он обезличен: нет аккаунта, названий треков, путей и серийного номера, и он не больше 256 КБ. На Android: «Настройки → Журнал ЦАП», файл попадает в «Загрузки». На Linux он уже лежит в `~/.config/yamusic-rs/dac.txt`.
+
+        Issues in English are welcome too.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Система
+      options:
+        - Linux
+        - Android
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия RS
+      description: «Настройки → О приложении», на Android — внизу профиля.
+      placeholder: "1.3.0"
+    validations:
+      required: true
+
+  - type: input
+    id: dac
+    attributes:
+      label: ЦАП
+      description: Как устройство называет себя в системе. Серийный номер не нужен.
+      placeholder: "SMSL USB AUDIO, 152a:85dd"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: На каких файлах (FLAC 16/24, MP3), что слышно, какой alternate в журнале.
+      placeholder: "MP3 открывает 32-битный alternate, звук перегружен"
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Журнал
+      description: Вставьте yamusic-dac.txt сюда или приложите файлом к сообщению. Не вставляйте log.txt и не присылайте аккаунт.
+    validations:
+      required: true

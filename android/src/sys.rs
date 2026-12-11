@@ -81,6 +81,28 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Журнал ЦАП файлом: копия в «Загрузки» и системное «Поделиться» с вложением, не с текстом сообщения.
+pub fn share_dac_log(text: &str) {
+    let ok = with_env(|env, activity| {
+        let loader = env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+        let name = env.new_string("io.github.spolzermod.yamusicrs.DacLog")?;
+        let class = env
+            .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?
+            .l()?;
+        let text = env.new_string(text)?;
+        env.call_static_method(
+            JClass::from(class),
+            "share",
+            "(Landroid/app/Activity;Ljava/lang/String;)V",
+            &[JValue::Object(activity), JValue::Object(&text)],
+        )?;
+        Ok(())
+    });
+    if ok.is_none() {
+        yamusic_core::config::log("не удалось сохранить журнал ЦАП");
+    }
+}
+
 /// Отдать ссылку системному «Поделиться».
 pub fn share(text: &str) {
     let ok = with_env(|env, activity| {

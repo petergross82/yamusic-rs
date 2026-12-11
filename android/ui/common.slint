@@ -96,6 +96,8 @@ export global Now {
     in property <string> position-text: "0:00";
     in property <string> duration-text: "0:00";
     in property <string> status;
+    /// Прямой ЦАП: пусто, пока вывод обычный. Иначе имя устройства и битрейт источника.
+    in property <string> dac-line;
     // 0 выкл, 1 по кругу, 2 один трек.
     in property <int> repeat;
     in property <bool> shuffle;

@@ -316,6 +316,15 @@ export component Player inherits Rectangle {
                     font-size: 17px;
                     overflow: elide;
                 }
+                if Now.dac-line != "": Text {
+                    x: 92.2px;
+                    y: 72px;
+                    width: controls.width - 92.2px - 16px;
+                    text: Now.dac-line;
+                    color: #ffffff99;
+                    font-size: 12px;
+                    overflow: elide;
+                }
                 IconButton {
                     x: controls.width - 99.8px - 12px;
                     y: 26.3px;

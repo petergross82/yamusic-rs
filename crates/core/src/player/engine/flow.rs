@@ -132,10 +132,10 @@ impl Engine {
     pub(super) fn resume(&mut self) {
         self.paused = false;
         self.publish_soon();
-        if let Some(pos) = self.held_pos.filter(|_| self.loaded && self.audio.is_none()) {
+        if let Some(pos) = self.held_pos.filter(|_| self.loaded && self.audio.is_none() && self.direct.is_none()) {
             if !self.restore_at(pos) {
                 self.paused = true;
-                self.error(NO_OUTPUT);
+                self.error(if self.direct_on { format!("ЦАП: {}", self.dac_error) } else { NO_OUTPUT.into() });
                 return;
             }
         }
@@ -189,9 +189,7 @@ impl Engine {
 
     pub(super) fn prev(&mut self) {
         if self.loaded && self.pos() > 4.0 {
-            if let Some(s) = self.sink() {
-                let _ = s.try_seek(Duration::ZERO);
-            }
+            self.reposition(0.0);
             return;
         }
         if let Some(p) = self.q.pop_prev() {
@@ -200,9 +198,7 @@ impl Engine {
             self.q.current = Some(p);
             self.start_current();
         } else if self.loaded {
-            if let Some(s) = self.sink() {
-                let _ = s.try_seek(Duration::ZERO);
-            }
+            self.reposition(0.0);
         }
     }
 

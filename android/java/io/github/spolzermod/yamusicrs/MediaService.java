@@ -33,6 +33,8 @@ public class MediaService extends Service {
 
     static native void seek(long ms);
 
+    static native void releaseDac();
+
     private static final String CHANNEL = "playback";
     private static final int ID = 1;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -236,8 +238,14 @@ public class MediaService extends Service {
     }
 
     // Окно Slint поднимается раз на процесс, поэтому смахнутое приложение закрываем целиком.
+    // Сначала отпускаем ЦАП: killProcess не вызывает ampdac_close, и устройство остаётся занятым.
+    // Сворачивание сюда не приходит.
     @Override
     public void onTaskRemoved(Intent root) {
+        try {
+            releaseDac();
+        } catch (Throwable ignored) {
+        }
         android.os.Process.killProcess(android.os.Process.myPid());
     }
 

@@ -559,6 +559,13 @@ export component SettingsPage inherits Rectangle {
                 on: App.log-volume;
                 clicked => { App.setting("log-volume"); }
             }
+            if App.linux: SettingItem {
+                title: T.t("Прямой вывод на ЦАП");
+                desc: T.t("Устройство ALSA ampdac, без микшера, эквалайзера и кроссфейда");
+                toggle: true;
+                on: App.usb-dac;
+                clicked => { App.setting("usb-dac"); }
+            }
             VerticalLayout {
                 spacing: 8px;
                 SettingItem {

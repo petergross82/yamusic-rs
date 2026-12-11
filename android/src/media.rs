@@ -114,6 +114,7 @@ fn register() -> bool {
             &[
                 NativeMethod { name: "action".into(), sig: "(I)V".into(), fn_ptr: on_action as *mut c_void },
                 NativeMethod { name: "seek".into(), sig: "(J)V".into(), fn_ptr: on_seek as *mut c_void },
+                NativeMethod { name: "releaseDac".into(), sig: "()V".into(), fn_ptr: on_release as *mut c_void },
             ],
         )?;
         let global = env.new_global_ref(&class)?;
@@ -185,5 +186,11 @@ extern "system" fn on_action(_env: JNIEnv, _class: JClass, code: jint) {
 extern "system" fn on_seek(_env: JNIEnv, _class: JClass, ms: jlong) {
     if let Some(p) = PLAYER.get() {
         p.send(Cmd::Seek(ms as f32 / 1000.0));
+    }
+}
+
+extern "system" fn on_release(_env: JNIEnv, _class: JClass) {
+    if let Some(p) = PLAYER.get() {
+        p.release_output();
     }
 }
