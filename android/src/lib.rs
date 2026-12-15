@@ -61,11 +61,31 @@ struct SleepTimer {
 
 #[no_mangle]
 fn android_main(app: slint::android::AndroidApp) {
-    // Slint ставит платформу раз на процесс: второе окно в живом процессе останется чёрным.
-    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if STARTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        std::process::exit(0);
+    // Окно живёт, пока крутится цикл. Иконка в лаунчере должна вернуть его, а не убить процесс:
+    // служба плеера сидит в том же процессе, и process::exit оборвал бы музыку.
+    static LOOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LOOP.load(std::sync::atomic::Ordering::SeqCst) {
+        log("повторное окно в живом процессе: закрываем его, воспроизведение не трогаем");
+        discard_duplicate(&app);
+        return;
     }
+    // Slint ставит платформу раз на процесс. Повторный заход после закрытия окна
+    // перехватывает Java до запуска этого потока и поднимает новый процесс.
+    static PLATFORM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if PLATFORM.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        log("окно пересоздано после закрытия: этот поток только освобождает процесс");
+        sys::schedule_relaunch(&app);
+        return;
+    }
+    sys::mark_ui_ready(&app);
+    LOOP.store(true, std::sync::atomic::Ordering::SeqCst);
+    struct Running;
+    impl Drop for Running {
+        fn drop(&mut self) {
+            LOOP.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+    let _running = Running;
     sys::init(&app);
     config::init(config::resolve_app_dir(&sys::config_base()), sys::cache_base().join("yamusic-rs"), Secrets::noop());
     // cpal на Android сам берёт 44,1 кГц. Пока выход не на частоте микшера, sinc не запускается,
@@ -80,10 +100,36 @@ fn android_main(app: slint::android::AndroidApp) {
     yamusic_core::audio::output::set_device_rate(rate);
     if let Err(e) = slint::android::init_with_event_listener(app, on_lifecycle) {
         log(format!("slint: {e}"));
+        LOOP.store(false, std::sync::atomic::Ordering::SeqCst);
         return;
     }
     if let Err(e) = run() {
         log(format!("окно: {e}"));
+    }
+    // Вернуться сразу. onDestroy ждёт конца этого потока: пока мы здесь
+    // отпускаем ЦАП или убиваем процесс, нажатие на иконку теряется.
+    LOOP.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Лишнее окно, пока первое ещё крутит плеер. Его закрываем и ждём Destroy,
+/// иначе поток Java зависнет на жизненном цикле.
+fn discard_duplicate(app: &slint::android::AndroidApp) {
+    use slint::android::android_activity::{MainEvent, PollEvent};
+    let later = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        sys::finish_activity(&later);
+    });
+    loop {
+        let mut destroy = false;
+        app.poll_events(Some(Duration::from_millis(50)), |event| {
+            if let PollEvent::Main(MainEvent::Destroy) = event {
+                destroy = true;
+            }
+        });
+        if destroy {
+            break;
+        }
     }
 }
 

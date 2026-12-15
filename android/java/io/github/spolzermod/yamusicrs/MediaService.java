@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
@@ -25,6 +26,8 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import java.util.List;
+
 /** Плеер в шторке и на экране блокировки. Пока играет музыка, держит процесс на переднем плане. */
 public class MediaService extends Service {
     static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, LIKE = 4, DISLIKE = 5;
@@ -34,6 +37,9 @@ public class MediaService extends Service {
     static native void seek(long ms);
 
     static native void releaseDac();
+
+    /** Звонок: true — пауза и отпуск ЦАП, false — звонок закончился. Ждёт, пока USB закроется. */
+    static native void phoneCall(boolean active);
 
     private static final String CHANNEL = "playback";
     private static final int ID = 1;
@@ -47,6 +53,11 @@ public class MediaService extends Service {
     private static AudioFocusRequest focus;
     private static boolean resumeOnGain;
     private static BroadcastReceiver noisy;
+    private static boolean watchingCalls;
+    private static boolean pollCalls;
+    private static boolean inCall;
+    private static boolean resumeAfterCall;
+    private static int audioMode = AudioManager.MODE_NORMAL;
 
     /** Вызывается из Rust с любого потока. */
     public static void update(final Context ctx, final String title, final String artist, final byte[] cover,
@@ -92,8 +103,7 @@ public class MediaService extends Service {
                 public void onSeekTo(long pos) { seek(pos); }
                 public void onCustomAction(String a, Bundle extras) { action("like".equals(a) ? LIKE : DISLIKE); }
             });
-            Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
-            session.setSessionActivity(PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE));
+            session.setSessionActivity(openApp(ctx));
             session.setActive(true);
         }
         Bitmap art = cover == null ? null : BitmapFactory.decodeByteArray(cover, 0, cover.length);
@@ -156,6 +166,15 @@ public class MediaService extends Service {
         setPlaying(isPlaying);
     }
 
+    /** То же окно, что у иконки. Без RESET_TASK: иначе система сносит текущее и поднимает новое. */
+    private static PendingIntent openApp(Context ctx) {
+        Intent open = new Intent(ctx, MainActivity.class);
+        open.setAction(Intent.ACTION_MAIN);
+        open.addCategory(Intent.CATEGORY_LAUNCHER);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        return PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     private static Notification.Action button(Context ctx, int icon, String title, int code) {
         Intent i = new Intent(ctx, MediaService.class).setAction(String.valueOf(code));
         PendingIntent pi = PendingIntent.getForegroundService(ctx, code, i, PendingIntent.FLAG_IMMUTABLE);
@@ -181,11 +200,16 @@ public class MediaService extends Service {
                         .setOnAudioFocusChangeListener(new AudioManager.OnAudioFocusChangeListener() {
                             public void onAudioFocusChange(int change) {
                                 if (change == AudioManager.AUDIOFOCUS_LOSS) {
-                                    action(PAUSE);
+                                    resumeOnGain = false;
+                                    if (!inCall) {
+                                        action(PAUSE);
+                                    }
                                 } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                                    resumeOnGain = playing;
-                                    action(PAUSE);
-                                } else if (change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain) {
+                                    if (!inCall) {
+                                        resumeOnGain = playing;
+                                        action(PAUSE);
+                                    }
+                                } else if (change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain && !inCall) {
                                     resumeOnGain = false;
                                     action(PLAY);
                                 }
@@ -194,6 +218,7 @@ public class MediaService extends Service {
                         .build();
             }
             am.requestAudioFocus(focus);
+            watchCalls(app);
             if (noisy == null) {
                 noisy = new BroadcastReceiver() {
                     public void onReceive(Context c, Intent i) { action(PAUSE); }
@@ -208,6 +233,141 @@ public class MediaService extends Service {
         if (!now && noisy != null) {
             app.unregisterReceiver(noisy);
             noisy = null;
+        }
+    }
+
+    /** Звонок забирает звук себе. Пока ЦАП держит USB, собеседника слышно, а микрофон телефона молчит. */
+    private static void watchCalls(Context ctx) {
+        if (watchingCalls) {
+            ensureCallPoll();
+            return;
+        }
+        watchingCalls = true;
+        if (Build.VERSION.SDK_INT >= 31) {
+            ctx.getSystemService(AudioManager.class).addOnModeChangedListener(ctx.getMainExecutor(), new AudioManager.OnModeChangedListener() {
+                public void onModeChanged(int mode) {
+                    handleMode(mode);
+                }
+            });
+        }
+        ensureCallPoll();
+    }
+
+    private static void ensureCallPoll() {
+        if (pollCalls || app == null) {
+            return;
+        }
+        pollCalls = true;
+        main.post(new Runnable() {
+            public void run() {
+                if (app == null) {
+                    pollCalls = false;
+                    return;
+                }
+                handleMode(app.getSystemService(AudioManager.class).getMode());
+                if (playing || inCall) {
+                    main.postDelayed(this, 400);
+                } else {
+                    pollCalls = false;
+                }
+            }
+        });
+    }
+
+    private static boolean callMode(int mode) {
+        return mode == AudioManager.MODE_RINGTONE
+                || mode == AudioManager.MODE_IN_CALL
+                || mode == AudioManager.MODE_IN_COMMUNICATION;
+    }
+
+    private static void handleMode(int mode) {
+        if (mode == audioMode) {
+            return;
+        }
+        audioMode = mode;
+        if (callMode(mode)) {
+            if (!inCall) {
+                inCall = true;
+                boolean wasPlaying = playing || resumeOnGain;
+                resumeOnGain = false;
+                try {
+                    phoneCall(true);
+                } catch (Throwable ignored) {
+                }
+                if (wasPlaying) {
+                    resumeAfterCall = true;
+                }
+            }
+            routeCallToPhone();
+            return;
+        }
+        if (!inCall) {
+            return;
+        }
+        clearCallRoute();
+        inCall = false;
+        final boolean resume = resumeAfterCall;
+        resumeAfterCall = false;
+        try {
+            phoneCall(false);
+        } catch (Throwable ignored) {
+        }
+        if (resume) {
+            main.postDelayed(new Runnable() {
+                public void run() {
+                    if (!inCall) {
+                        action(PLAY);
+                    }
+                }
+            }, 600);
+        }
+    }
+
+    /** Вывод звонка — наушники телефона или разговорный динамик, не USB-ЦАП. Микрофон остаётся у телефона. */
+    private static void routeCallToPhone() {
+        if (app == null) {
+            return;
+        }
+        try {
+            AudioManager am = app.getSystemService(AudioManager.class);
+            am.setSpeakerphoneOn(false);
+            if (Build.VERSION.SDK_INT < 31) {
+                return;
+            }
+            int[] prefer = new int[] {
+                    AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                    AudioDeviceInfo.TYPE_BLE_HEADSET,
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            };
+            List<AudioDeviceInfo> devices = am.getAvailableCommunicationDevices();
+            AudioDeviceInfo pick = null;
+            for (int type : prefer) {
+                for (AudioDeviceInfo device : devices) {
+                    if (device.getType() == type) {
+                        pick = device;
+                        break;
+                    }
+                }
+                if (pick != null) {
+                    break;
+                }
+            }
+            if (pick != null) {
+                am.setCommunicationDevice(pick);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void clearCallRoute() {
+        if (app == null || Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        try {
+            app.getSystemService(AudioManager.class).clearCommunicationDevice();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -238,15 +398,21 @@ public class MediaService extends Service {
     }
 
     // Окно Slint поднимается раз на процесс, поэтому смахнутое приложение закрываем целиком.
-    // Сначала отпускаем ЦАП: killProcess не вызывает ampdac_close, и устройство остаётся занятым.
+    // Ждать отпуск ЦАП на главном потоке нельзя: пока он занят, новое нажатие на иконку теряется.
     // Сворачивание сюда не приходит.
     @Override
     public void onTaskRemoved(Intent root) {
-        try {
-            releaseDac();
-        } catch (Throwable ignored) {
-        }
-        android.os.Process.killProcess(android.os.Process.myPid());
+        final int pid = android.os.Process.myPid();
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    releaseDac();
+                } catch (Throwable ignored) {
+                }
+                android.os.Process.killProcess(pid);
+                System.exit(0);
+            }
+        }, "dac-release").start();
     }
 
     @Override

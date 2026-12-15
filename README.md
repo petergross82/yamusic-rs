@@ -104,23 +104,23 @@ Windows 11, Core i3-13100, 2560×1440 с масштабом 125%, окно 1280�
 
 #### Прямой вывод на ЦАП
 
-Плеер USB не открывает. Он пишет PCM в ALSA-устройство `ampdac`, а устройство держит демон из пакета [ampdac](https://github.com/petergross82/libampdac). Нужна версия **0.3.23 или новее**: в ней прошивка Thesycon (USB vendor ID `152a`) не открывает 32-битный alternate, который играет младший байт как звук.
+Плеер USB не открывает. Он пишет PCM в ALSA-устройство `ampdac`, а устройство держит демон из пакета [ampdac](https://github.com/petergross82/libampdac). Нужна версия **0.3.25 или новее**: прошивка Thesycon (USB vendor ID `152a`) не открывает 32-битный alternate, который играет младший байт как звук, а FiiO KA17 получает уровень ручки до первого звука.
 
 На Debian и Ubuntu amd64:
 
 ```bash
-sudo apt install ./ampdac_0.3.23-1_amd64.deb
+sudo apt install ./ampdac_0.3.25-1_amd64.deb
 sudo usermod -aG audio "$USER"
 ```
 
 На Fedora, RHEL 9 и openSUSE, x86_64:
 
 ```bash
-sudo dnf install ./ampdac-0.3.23-1.x86_64.rpm
+sudo dnf install ./ampdac-0.3.25-1.x86_64.rpm
 sudo usermod -aG audio "$USER"
 ```
 
-На openSUSE та же установка через `sudo zypper install ./ampdac-0.3.23-1.x86_64.rpm`.
+На openSUSE та же установка через `sudo zypper install ./ampdac-0.3.25-1.x86_64.rpm`.
 
 После `usermod` нужен новый вход, иначе группа `audio` не применится. Затем в настройках включите «Прямой вывод на ЦАП». Пока демона нет, музыка идёт обычным выходом, переключатель при этом не сбрасывается.
 

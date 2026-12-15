@@ -115,6 +115,7 @@ fn register() -> bool {
                 NativeMethod { name: "action".into(), sig: "(I)V".into(), fn_ptr: on_action as *mut c_void },
                 NativeMethod { name: "seek".into(), sig: "(J)V".into(), fn_ptr: on_seek as *mut c_void },
                 NativeMethod { name: "releaseDac".into(), sig: "()V".into(), fn_ptr: on_release as *mut c_void },
+                NativeMethod { name: "phoneCall".into(), sig: "(Z)V".into(), fn_ptr: on_call as *mut c_void },
             ],
         )?;
         let global = env.new_global_ref(&class)?;
@@ -190,7 +191,18 @@ extern "system" fn on_seek(_env: JNIEnv, _class: JClass, ms: jlong) {
 }
 
 extern "system" fn on_release(_env: JNIEnv, _class: JClass) {
+    release_held();
+}
+
+/// Окно уже закрыто: отпустить ЦАП, пока процесс ещё жив.
+pub fn release_held() {
     if let Some(p) = PLAYER.get() {
         p.release_output();
+    }
+}
+
+extern "system" fn on_call(_env: JNIEnv, _class: JClass, active: jni::sys::jboolean) {
+    if let Some(p) = PLAYER.get() {
+        p.phone_call(active != 0);
     }
 }

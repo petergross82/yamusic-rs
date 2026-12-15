@@ -104,23 +104,23 @@ The package name matches the main project and replaces it. After that, the in-ap
 
 #### Direct DAC output
 
-The player does not open USB itself. It writes PCM to the ALSA device `ampdac`. That device is owned by the daemon from the [ampdac](https://github.com/petergross82/libampdac) package. You need **0.3.23 or newer**: on Thesycon firmware (USB vendor ID `152a`) that release does not open the 32-bit alternate, which plays the low byte as audio.
+The player does not open USB itself. It writes PCM to the ALSA device `ampdac`. That device is owned by the daemon from the [ampdac](https://github.com/petergross82/libampdac) package. You need **0.3.25 or newer**: on Thesycon firmware (USB vendor ID `152a`) the transport does not open the 32-bit alternate, which plays the low byte as audio, and FiiO KA17 gets its knob level before the first samples.
 
 On Debian and Ubuntu amd64:
 
 ```bash
-sudo apt install ./ampdac_0.3.23-1_amd64.deb
+sudo apt install ./ampdac_0.3.25-1_amd64.deb
 sudo usermod -aG audio "$USER"
 ```
 
 On Fedora, RHEL 9 and openSUSE, x86_64:
 
 ```bash
-sudo dnf install ./ampdac-0.3.23-1.x86_64.rpm
+sudo dnf install ./ampdac-0.3.25-1.x86_64.rpm
 sudo usermod -aG audio "$USER"
 ```
 
-On openSUSE the same install is `sudo zypper install ./ampdac-0.3.23-1.x86_64.rpm`.
+On openSUSE the same install is `sudo zypper install ./ampdac-0.3.25-1.x86_64.rpm`.
 
 Log in again after `usermod`, or the `audio` group does not apply. Then turn on "Direct DAC output" in the settings. Until the daemon is installed, music keeps using the normal output and the switch stays on.
 

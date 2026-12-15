@@ -146,6 +146,8 @@ pub enum Cmd {
     Leave(Sender<()>),
     /// Приложение закрыто (не свёрнуто): отпустить ЦАП и ответить.
     Release(Sender<()>),
+    /// Телефонный звонок. `true` — остановить вывод и отпустить ЦАП, `false` — звонок закончился.
+    Call(bool, Sender<()>),
     /// Прямой вывод на USB-ЦАП. Выключен — обычный системный выход.
     UsbDac(bool),
 }
@@ -243,6 +245,14 @@ impl Player {
         let (done, wait) = mpsc::channel();
         self.send(Cmd::Release(done));
         let _ = wait.recv_timeout(Duration::from_secs(4));
+    }
+
+    /// Звонок: дождаться, пока воспроизведение встанет и ЦАП отпустит USB.
+    /// Пока флаг поднят, плеер сам не снимет паузу — иначе ЦАП снова заберёт звуковой тракт.
+    pub fn phone_call(&self, active: bool) {
+        let (done, wait) = mpsc::channel();
+        self.send(Cmd::Call(active, done));
+        let _ = wait.recv_timeout(Duration::from_secs(2));
     }
 
     /// Сразу запоминаем выбранное время, иначе бегунок на миг вернётся к старой позиции.

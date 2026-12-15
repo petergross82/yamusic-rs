@@ -54,7 +54,7 @@ cat > "$WRAP/libusb/libusb.h" <<'EOF'
 EOF
 
 CXXFLAGS="-std=c++17 -fPIC -O2 -Wall -Wextra -Werror=return-type -Wno-unused-parameter -D_GNU_SOURCE"
-INCLUDES="-I$SRC/include -I$SRC/native -I$WRAP -I$USB_PREFIX/include"
+INCLUDES="-I$SRC/include -I$SRC/native -I$SRC/compat -I$WRAP -I$USB_PREFIX/include"
 SRCS="
   src/ampdac.cpp
   src/ampdac_kernel.cpp

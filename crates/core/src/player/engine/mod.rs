@@ -97,6 +97,8 @@ pub(super) struct Engine {
     errors_in_row: u32,
     was_playing: bool,
     handled_seek: u64,
+    /// Идёт звонок: ЦАП отпущен, снять паузу нельзя, пока система не вернёт обычный режим.
+    call: bool,
 }
 
 impl Engine {
@@ -154,6 +156,7 @@ impl Engine {
             errors_in_row: 0,
             was_playing: false,
             handled_seek: 0,
+            call: false,
             fade_out: Arc::default(),
             fading: None,
             crossfade: Duration::ZERO,
@@ -224,6 +227,38 @@ impl Engine {
         s.track = None;
         s.source = Source::Wave;
         s.loading = false;
+    }
+
+    /// Пауза с отпусканием выхода. На Android и при прямом ЦАП сессия закрывается сразу,
+    /// чтобы телефон мог забрать наушники и свой микрофон.
+    fn pause_playback(&mut self) {
+        self.save_progress(false);
+        self.paused = true;
+        if let Some(l) = &mut self.wave.listen {
+            l.stop();
+            l.pause = true;
+        }
+        self.fading = None;
+        if self.direct_on {
+            if self.loaded {
+                self.held_pos = Some(self.pos());
+            }
+            self.direct = None;
+            self.audio = None;
+        } else {
+            #[cfg(target_os = "android")]
+            {
+                if self.loaded {
+                    self.held_pos = Some(self.pos());
+                }
+                self.audio = None;
+            }
+            #[cfg(not(target_os = "android"))]
+            if let Some(sink) = self.sink() {
+                sink.pause();
+            }
+        }
+        self.publish_soon();
     }
 
     pub(super) fn set_source(&mut self, src: Source) {
@@ -513,6 +548,7 @@ impl Engine {
                 s.login.clear();
                 s.uid.clear();
             }
+            Cmd::Resume if self.call => {}
             Cmd::Resume => self.resume(),
             Cmd::Leave(done) => {
                 if let Some(job) = self.progress_job(false) {
@@ -537,36 +573,27 @@ impl Engine {
                 self.audio = None;
                 let _ = done.send(());
             }
-            Cmd::PlayPause if self.paused => self.resume(),
-            Cmd::PlayPause => {
-                self.save_progress(false);
-                self.paused = true;
-                if let Some(l) = &mut self.wave.listen {
-                    l.stop();
-                    l.pause = true;
-                }
-                self.fading = None;
-                if self.direct_on {
-                    if self.loaded {
-                        self.held_pos = Some(self.pos());
+            Cmd::Call(true, done) => {
+                self.call = true;
+                if !self.paused {
+                    let had_dac = self.direct.is_some();
+                    self.pause_playback();
+                    if had_dac {
+                        crate::config::dac_log("звонок: ЦАП отпущен");
                     }
+                } else if self.direct.is_some() {
                     self.direct = None;
-                    self.audio = None;
-                } else {
-                    #[cfg(target_os = "android")]
-                    {
-                        if self.loaded {
-                            self.held_pos = Some(self.pos());
-                        }
-                        self.audio = None;
-                    }
-                    #[cfg(not(target_os = "android"))]
-                    if let Some(sink) = self.sink() {
-                        sink.pause();
-                    }
+                    crate::config::dac_log("звонок: ЦАП отпущен");
                 }
-                self.publish_soon();
+                let _ = done.send(());
             }
+            Cmd::Call(false, done) => {
+                self.call = false;
+                let _ = done.send(());
+            }
+            Cmd::PlayPause if self.paused && self.call => {}
+            Cmd::PlayPause if self.paused => self.resume(),
+            Cmd::PlayPause => self.pause_playback(),
             Cmd::Next => {
                 self.errors_in_row = 0;
                 if self.q.current.is_some() {

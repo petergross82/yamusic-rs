@@ -13,6 +13,50 @@ pub fn init(app: &AndroidApp) {
     let _ = APP.set(app.clone());
 }
 
+/// Окно в этом процессе уже поднималось. Следующий onCreate уйдёт в новый процесс.
+pub fn mark_ui_ready(app: &AndroidApp) {
+    call_main(app, "markReady", "()V", false);
+}
+
+/// Slint в этом процессе уже занят. Соседний процесс открывает окно заново.
+pub fn schedule_relaunch(app: &AndroidApp) {
+    call_main(app, "relaunch", "(Landroid/app/Activity;)V", true);
+}
+
+fn call_main(app: &AndroidApp, method: &str, sig: &str, with_activity: bool) {
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let _ = (|| {
+        let loader = env.call_method(&activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+        let name = env.new_string("io.github.spolzermod.yamusicrs.MainActivity")?;
+        let class = env
+            .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?
+            .l()?;
+        let class = JClass::from(class);
+        if with_activity {
+            env.call_static_method(&class, method, sig, &[JValue::Object(&activity)])?;
+        } else {
+            env.call_static_method(&class, method, sig, &[])?;
+        }
+        Ok::<(), jni::errors::Error>(())
+    })();
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
+/// Закрыть именно это окно, не то, которое уже играет.
+pub fn finish_activity(app: &AndroidApp) {
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }) else { return };
+    let Ok(mut env) = vm.attach_current_thread() else { return };
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let _ = env.call_method(&activity, "finish", "()V", &[]);
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
 fn files_dir() -> PathBuf {
     APP.get().and_then(|a| a.internal_data_path()).unwrap_or_else(|| PathBuf::from("/data/local/tmp"))
 }

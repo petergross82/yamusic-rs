@@ -306,7 +306,8 @@ impl Engine {
             return direct.line.clone();
         }
         if self.dac_error.is_empty() {
-            "ЦАП · включён".into()
+            // Настройки включены, кабель при этом может быть уже выдернут: сессии нет.
+            "вывод на цап включен".into()
         } else if self.audio.is_some() {
             format!("ЦАП · {} · обычный выход", self.dac_error)
         } else {
