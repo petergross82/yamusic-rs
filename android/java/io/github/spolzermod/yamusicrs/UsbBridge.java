@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbInterface;
@@ -101,12 +102,22 @@ public final class UsbBridge {
         HashMap<String, UsbDevice> list = manager.getDeviceList();
         UsbDevice found = null;
         StringBuilder seen = new StringBuilder();
+        UsbDevice hidden = null;
         for (UsbDevice device : list.values()) {
+            boolean streaming = false;
             for (int i = 0; i < device.getInterfaceCount(); i++) {
                 UsbInterface iface = device.getInterface(i);
                 if (iface.getInterfaceClass() == 1 && iface.getInterfaceProtocol() == 0x20) {
-                    found = device;
+                    streaming = true;
                 }
+            }
+            if (streaming) {
+                found = device;
+            } else if (hidden == null && device.getInterfaceCount() == 0 && hiddenAudio(device)) {
+                // Android hides the interfaces until the user grants access.
+                // A powered-off DAC still shows a non-audio interface and must
+                // not be claimed.
+                hidden = device;
             }
             if (seen.length() < 160) {
                 if (seen.length() > 0) {
@@ -117,9 +128,19 @@ public final class UsbBridge {
             }
         }
         if (found == null) {
+            found = hidden;
+        }
+        if (found == null) {
             fail(list.isEmpty() ? "USB-устройств нет" : "нет UAC2: " + seen);
         }
         return found;
+    }
+
+    private static boolean hiddenAudio(UsbDevice device) {
+        int deviceClass = device.getDeviceClass();
+        return deviceClass == UsbConstants.USB_CLASS_AUDIO
+                || deviceClass == UsbConstants.USB_CLASS_PER_INTERFACE
+                || deviceClass == UsbConstants.USB_CLASS_MISC;
     }
 
     private static boolean request(Activity activity, UsbManager manager, UsbDevice device) {

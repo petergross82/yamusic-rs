@@ -10,13 +10,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.media.MediaMetadata;
+import android.media.RingtoneManager;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
@@ -58,6 +61,8 @@ public class MediaService extends Service {
     private static boolean inCall;
     private static boolean resumeAfterCall;
     private static int audioMode = AudioManager.MODE_NORMAL;
+    private static MediaPlayer speakerRing;
+    private static MediaPlayer dacRing;
 
     /** Вызывается из Rust с любого потока. */
     public static void update(final Context ctx, final String title, final String artist, final byte[] cover,
@@ -199,17 +204,9 @@ public class MediaService extends Service {
                         .setWillPauseWhenDucked(false)
                         .setOnAudioFocusChangeListener(new AudioManager.OnAudioFocusChangeListener() {
                             public void onAudioFocusChange(int change) {
-                                if (change == AudioManager.AUDIOFOCUS_LOSS) {
-                                    resumeOnGain = false;
-                                    if (!inCall) {
-                                        action(PAUSE);
-                                    }
-                                } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                                    if (!inCall) {
-                                        resumeOnGain = playing;
-                                        action(PAUSE);
-                                    }
-                                } else if (change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain && !inCall) {
+                                // Сообщения и чужие звуки не ставят музыку на паузу и не приглушают её.
+                                // Звонок обрабатывается отдельно, по режиму AudioManager.
+                                if (change == AudioManager.AUDIOFOCUS_GAIN && resumeOnGain && !inCall) {
                                     resumeOnGain = false;
                                     action(PLAY);
                                 }
@@ -229,6 +226,7 @@ public class MediaService extends Service {
             if (focus != null) {
                 am.abandonAudioFocusRequest(focus);
             }
+            reclaimForSystem();
         }
         if (!now && noisy != null) {
             app.unregisterReceiver(noisy);
@@ -298,7 +296,7 @@ public class MediaService extends Service {
                     resumeAfterCall = true;
                 }
             }
-            routeCallToPhone();
+            routeCall(mode);
             return;
         }
         if (!inCall) {
@@ -323,45 +321,98 @@ public class MediaService extends Service {
         }
     }
 
-    /** Вывод звонка — наушники телефона или разговорный динамик, не USB-ЦАП. Микрофон остаётся у телефона. */
-    private static void routeCallToPhone() {
+    /** Разговор идёт в ЦАП. Пока телефон ещё звонит, его динамик тоже звонит. */
+    private static void routeCall(int mode) {
         if (app == null) {
             return;
         }
         try {
             AudioManager am = app.getSystemService(AudioManager.class);
-            am.setSpeakerphoneOn(false);
-            if (Build.VERSION.SDK_INT < 31) {
-                return;
-            }
-            int[] prefer = new int[] {
-                    AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                    AudioDeviceInfo.TYPE_BLE_HEADSET,
-                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                    AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-            };
-            List<AudioDeviceInfo> devices = am.getAvailableCommunicationDevices();
-            AudioDeviceInfo pick = null;
-            for (int type : prefer) {
-                for (AudioDeviceInfo device : devices) {
-                    if (device.getType() == type) {
-                        pick = device;
+            if (Build.VERSION.SDK_INT >= 31) {
+                AudioDeviceInfo usb = null;
+                for (AudioDeviceInfo device : am.getAvailableCommunicationDevices()) {
+                    int type = device.getType();
+                    if (type == AudioDeviceInfo.TYPE_USB_DEVICE
+                            || type == AudioDeviceInfo.TYPE_USB_HEADSET
+                            || type == AudioDeviceInfo.TYPE_USB_ACCESSORY) {
+                        usb = device;
                         break;
                     }
                 }
-                if (pick != null) {
-                    break;
+                if (usb != null) {
+                    am.setCommunicationDevice(usb);
                 }
             }
-            if (pick != null) {
-                am.setCommunicationDevice(pick);
-            }
         } catch (Throwable ignored) {
+        }
+        if (mode == AudioManager.MODE_RINGTONE) {
+            startRings();
+        } else {
+            stopRings();
+        }
+    }
+
+    private static void startRings() {
+        if (app == null || speakerRing != null || dacRing != null) {
+            return;
+        }
+        android.net.Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+        if (uri == null) {
+            return;
+        }
+        AudioManager am = app.getSystemService(AudioManager.class);
+        AudioDeviceInfo speaker = null;
+        AudioDeviceInfo dac = null;
+        for (AudioDeviceInfo device : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                speaker = device;
+            } else if (device.getType() == AudioDeviceInfo.TYPE_USB_DEVICE
+                    || device.getType() == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                dac = device;
+            }
+        }
+        speakerRing = startRing(uri, speaker);
+        dacRing = startRing(uri, dac);
+    }
+
+    private static MediaPlayer startRing(android.net.Uri uri, AudioDeviceInfo device) {
+        if (app == null || device == null) {
+            return null;
+        }
+        try {
+            MediaPlayer player = new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            player.setDataSource(app, uri);
+            if (Build.VERSION.SDK_INT >= 28) {
+                player.setPreferredDevice(device);
+            }
+            player.setLooping(true);
+            player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                public void onPrepared(MediaPlayer ready) { ready.start(); }
+            });
+            player.prepareAsync();
+            return player;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void stopRings() {
+        if (speakerRing != null) {
+            speakerRing.release();
+            speakerRing = null;
+        }
+        if (dacRing != null) {
+            dacRing.release();
+            dacRing = null;
         }
     }
 
     private static void clearCallRoute() {
+        stopRings();
         if (app == null || Build.VERSION.SDK_INT < 31) {
             return;
         }
@@ -369,6 +420,27 @@ public class MediaService extends Service {
             app.getSystemService(AudioManager.class).clearCommunicationDevice();
         } catch (Throwable ignored) {
         }
+    }
+
+    /** На приставке Amlogic ядро само не поднимает ЦАП после закрытия USB. */
+    private static void reclaimForSystem() {
+        if (app == null || !isTelevision(app)) {
+            return;
+        }
+        try {
+            new ProcessBuilder("setprop", "ctl.restart", "audioserver").start();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isTelevision(Context ctx) {
+        int mode = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        if (mode == Configuration.UI_MODE_TYPE_TELEVISION
+                || mode == Configuration.UI_MODE_TYPE_APPLIANCE) {
+            return true;
+        }
+        return ctx.getPackageManager().hasSystemFeature("android.software.leanback")
+                || ctx.getPackageManager().hasSystemFeature("android.hardware.type.television");
     }
 
     private void foreground() {

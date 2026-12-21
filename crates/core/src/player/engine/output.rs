@@ -193,7 +193,7 @@ impl Engine {
         if self.direct.is_some() {
             if self.paused {
                 self.held_pos = Some(pos);
-            } else if !self.restore_direct(pos) && !self.restore_speakers(pos) {
+            } else if !self.restore_direct(pos) {
                 self.paused = true;
                 self.held_pos = Some(pos);
                 self.error(format!("ЦАП: {}", self.dac_error));
@@ -282,8 +282,10 @@ impl Engine {
     }
 
     pub(super) fn restore_at(&mut self, pos: f32) -> bool {
-        if self.direct_on && self.restore_direct(pos) {
-            return true;
+        if self.direct_on {
+            // USB DAC is exclusive. A refused permission must not start the
+            // ordinary output, and the next Play has to ask again.
+            return self.restore_direct(pos);
         }
         self.restore_speakers(pos)
     }
