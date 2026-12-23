@@ -48,11 +48,27 @@ impl Tap {
     }
 }
 
+/// С этого модуля пик закругляется: −1 дБ. Ниже сэмпл идёт как есть, громкость записи не падает.
+const PEAK_KNEE: f32 = 0.8912509;
+
+/// Громкая запись уже сидит на полной шкале, а sinc на таких пиках даёт выброс выше 1.
+/// Перевод в i16 (`s * 32768`) прижимает всё, что вышло за шкалу, к одному краю: на бочке
+/// и шипящих это плоский срез. Здесь та же гладкая кривая, что у эквалайзера: в колене
+/// производная равна единице, дальше кривая подходит к ±1 и до края не доходит.
+fn hold_peak(sample: f32) -> f32 {
+    let magnitude = sample.abs();
+    if magnitude <= PEAK_KNEE {
+        return sample;
+    }
+    let rise = (1.0 - PEAK_KNEE) * ((magnitude - PEAK_KNEE) / (1.0 - PEAK_KNEE)).tanh();
+    (PEAK_KNEE + rise).copysign(sample)
+}
+
 /// Заполнить буфер звуковой карты из микшера. Пока отвод слушают, последние `TAP_LEN` кадров
 /// буфера (среднее по каналам, как сводит в моно анализатор) уходят в [`TAP`].
 fn fill<T: SizedSample + FromSample<f32>>(data: &mut [T], mixer: &mut DynamicMixer<f32>, channels: usize) {
     if !TAP.on.load(Ordering::Relaxed) {
-        data.iter_mut().for_each(|d| *d = T::from_sample(mixer.next().unwrap_or(0.0)));
+        data.iter_mut().for_each(|d| *d = T::from_sample(hold_peak(mixer.next().unwrap_or(0.0))));
         return;
     }
     let from = (data.len() / channels).saturating_sub(TAP_LEN);
@@ -60,7 +76,7 @@ fn fill<T: SizedSample + FromSample<f32>>(data: &mut [T], mixer: &mut DynamicMix
     for (i, frame) in data.chunks_mut(channels).enumerate() {
         let mut sum = 0.0;
         for d in frame {
-            let s = mixer.next().unwrap_or(0.0);
+            let s = hold_peak(mixer.next().unwrap_or(0.0));
             sum += s;
             *d = T::from_sample(s);
         }
@@ -74,7 +90,10 @@ fn fill<T: SizedSample + FromSample<f32>>(data: &mut [T], mixer: &mut DynamicMix
 }
 
 pub struct Output {
+    #[cfg(not(test))]
     _stream: cpal::Stream,
+    #[cfg(test)]
+    _stream: Option<cpal::Stream>,
     mixer: Arc<DynamicMixerController<f32>>,
     sample_rate: u32,
     broken: Arc<AtomicBool>,
@@ -147,7 +166,17 @@ impl Output {
         .map_err(StreamError::BuildStreamError)?;
         stream.play().map_err(StreamError::PlayStreamError)?;
         TAP.rate.store(sample_rate, Ordering::Relaxed);
+        #[cfg(test)]
+        let stream = Some(stream);
         Ok(Output { _stream: stream, mixer, sample_rate, broken })
+    }
+
+    /// Микшер без звуковой карты. Тест сам решает, когда читать первые сэмплы.
+    #[cfg(test)]
+    pub(crate) fn for_test() -> (Self, DynamicMixer<f32>) {
+        let sample_rate = 44100;
+        let (mixer, samples) = dynamic_mixer::mixer(2, sample_rate);
+        (Self { _stream: None, mixer, sample_rate, broken: Arc::default() }, samples)
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -267,4 +296,48 @@ fn device_rate_is_stereo_i16_not_the_cd_rate_cpal_would_pick() {
 
     let only_cd = [rate(2, 44_100, SampleFormat::F32)];
     assert!(pick_output_config(only_cd, 48_000).is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn peak_hold_rounds_overs_instead_of_sitting_on_the_i16_rail() {
+    assert_eq!(hold_peak(0.5), 0.5);
+    assert_eq!(hold_peak(-0.5), -0.5);
+    assert_eq!(hold_peak(PEAK_KNEE), PEAK_KNEE);
+    let full = hold_peak(1.0);
+    let over = hold_peak(1.2);
+    assert!(full < 1.0 && over < 1.0 && over > full, "{full} {over}");
+    // Жёсткий срез дал бы 32767 и на 1,0, и на выбросе. Закругление оставляет разницу.
+    let sample = |s: f32| (hold_peak(s) * 32768.0) as i16;
+    assert!(sample(1.0) < sample(1.2));
+    assert_eq!(sample(-1.2), -sample(1.2));
+}
+
+/// Сколько потоков воспроизведения PipeWire держит за этим процессом.
+#[cfg(test)]
+pub(crate) fn our_playback_streams() -> Option<usize> {
+    let out = std::process::Command::new("pw-dump").output().ok()?;
+    let nodes: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+    let pid = std::process::id().to_string();
+    Some(nodes.as_array()?.iter().filter(|node| {
+        let props = &node["info"]["props"];
+        props["application.process.id"].as_str() == Some(pid.as_str())
+            || props["application.process.id"].as_u64() == Some(std::process::id() as u64)
+    }).count())
+}
+
+#[cfg(test)]
+#[test]
+fn dropping_the_output_releases_the_device() {
+    use rodio::cpal::traits::HostTrait;
+    let Some(dev) = cpal::default_host().default_output_device() else { return };
+    let Some(before) = our_playback_streams() else { return };
+    let Ok(out) = Output::open(&dev) else { return };
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let during = our_playback_streams().expect("pw-dump");
+    drop(out);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let after = our_playback_streams().expect("pw-dump");
+    assert!(during > before, "выход не открылся: было {before}, стало {during}");
+    assert_eq!(after, before, "после закрытия поток PipeWire остался: {after}");
 }

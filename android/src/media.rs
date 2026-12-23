@@ -44,11 +44,11 @@ pub fn changed() {
 }
 
 pub fn start(player: Player) {
+    let _ = PLAYER.set(player.clone());
     if !register() {
         log("шторка: MediaService не загрузился");
         return;
     }
-    let _ = PLAYER.set(player.clone());
     let (tx, rx) = channel();
     let _ = WAKE.set(tx);
     std::thread::spawn(move || {
@@ -116,8 +116,10 @@ fn register() -> bool {
                 NativeMethod { name: "seek".into(), sig: "(J)V".into(), fn_ptr: on_seek as *mut c_void },
                 NativeMethod { name: "releaseDac".into(), sig: "()V".into(), fn_ptr: on_release as *mut c_void },
                 NativeMethod { name: "phoneCall".into(), sig: "(Z)V".into(), fn_ptr: on_call as *mut c_void },
+                NativeMethod { name: "volume".into(), sig: "(II)V".into(), fn_ptr: on_volume as *mut c_void },
             ],
         )?;
+        env.call_static_method(&class, "readVolume", "(Landroid/content/Context;)V", &[JValue::Object(activity)])?;
         let global = env.new_global_ref(&class)?;
         let _ = CLASS.set(global);
         Ok(())
@@ -204,5 +206,11 @@ pub fn release_held() {
 extern "system" fn on_call(_env: JNIEnv, _class: JClass, active: jni::sys::jboolean) {
     if let Some(p) = PLAYER.get() {
         p.phone_call(active != 0);
+    }
+}
+
+extern "system" fn on_volume(_env: JNIEnv, _class: JClass, level: jint, max: jint) {
+    if let Some(p) = PLAYER.get() {
+        p.send(Cmd::SystemVolume(level, max));
     }
 }

@@ -44,6 +44,30 @@ public class MediaService extends Service {
     /** Звонок: true — пауза и отпуск ЦАП, false — звонок закончился. Ждёт, пока USB закроется. */
     static native void phoneCall(boolean active);
 
+    static native void volume(int level, int max);
+
+    private static int lastLevel = -1, lastMax;
+
+    // Кнопки меняют громкость STREAM_MUSIC и при погашенном экране.
+    public static void readVolume(Context ctx) {
+        AudioManager am = ctx.getApplicationContext().getSystemService(AudioManager.class);
+        if (am == null) return;
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        int level = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+        if (max > 0 && (level != lastLevel || max != lastMax)) {
+            lastLevel = level;
+            lastMax = max;
+            volume(level, max);
+        }
+    }
+
+    private static final Runnable watchVolume = new Runnable() {
+        public void run() {
+            readVolume(app);
+            main.postDelayed(this, playing ? 400 : 1500);
+        }
+    };
+
     private static final String CHANNEL = "playback";
     private static final int ID = 1;
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -77,6 +101,7 @@ public class MediaService extends Service {
     public static void hide() {
         main.post(new Runnable() {
             public void run() {
+                main.removeCallbacks(watchVolume);
                 if (running != null) {
                     running.stopForeground(STOP_FOREGROUND_REMOVE);
                     running.stopSelf();
@@ -99,6 +124,7 @@ public class MediaService extends Service {
         app = ctx;
         if (session == null) {
             session = new MediaSession(ctx, "yamusic-rs");
+            main.post(watchVolume);
             session.setCallback(new MediaSession.Callback() {
                 public void onPlay() { action(PLAY); }
                 public void onPause() { action(PAUSE); }
