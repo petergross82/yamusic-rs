@@ -37,6 +37,7 @@ unsafe extern "C" {
     fn ampdac_close(session: *mut c_void);
     fn ampdac_last_error() -> *const c_char;
     fn ampdac_set_log(fn_: Option<unsafe extern "C" fn(*const c_char)>);
+    fn ampdac_output_hold(hold: c_int);
 }
 
 unsafe extern "C" fn transport_log(line: *const c_char) {
@@ -87,6 +88,10 @@ impl Sink for UsbDac {
             "request format={} bits={} rate={} ch={}",
             spec.format, spec.bits, spec.rate, spec.channels
         ));
+        if let Err(error) = usb_ask() {
+            yamusic_core::config::dac_log(format!("usb: {error}"));
+            return Err(error);
+        }
         let (fd, name) = match usb_open() {
             Ok(opened) => opened,
             Err(error) => {
@@ -119,6 +124,15 @@ impl Sink for UsbDac {
             usb_close();
             return Err(last_error("поток ЦАП"));
         }
+        // Prefill is only 50 ms. Hold until the first write so a download
+        // wait at the start of the track does not underrun the ring.
+        unsafe { ampdac_output_hold(1) };
+        yamusic_core::audio::stream::set_source_wait_hook(Some(std::sync::Arc::new(|waiting| {
+            // Unhold only on the next write, after decoded bytes are ready.
+            if waiting {
+                unsafe { ampdac_output_hold(1) };
+            }
+        })));
         self.session = Some(Session(session));
         self.name = name;
         Ok(self.name.clone())
@@ -126,6 +140,7 @@ impl Sink for UsbDac {
 
     fn write(&mut self, pcm: &[u8]) -> Result<(), String> {
         let Some(session) = self.session.as_ref() else { return Err("ЦАП закрыт".into()) };
+        unsafe { ampdac_output_hold(0) };
         let mut off = 0;
         while off < pcm.len() {
             let n = unsafe { ampdac_write(session.0, pcm[off..].as_ptr().cast(), pcm.len() - off) };
@@ -149,8 +164,14 @@ impl Sink for UsbDac {
     }
 
     fn close(&mut self) {
+        yamusic_core::audio::stream::set_source_wait_hook(None);
+        unsafe { ampdac_output_hold(0) };
         self.session = None;
         usb_close();
+    }
+
+    fn hold(&mut self, on: bool) {
+        unsafe { ampdac_output_hold(if on { 1 } else { 0 }) };
     }
 }
 
@@ -176,6 +197,30 @@ fn last_error(what: &str) -> String {
         if ptr.is_null() { String::new() } else { CStr::from_ptr(ptr).to_string_lossy().into_owned() }
     };
     if detail.is_empty() { what.into() } else { format!("{what}: {detail}") }
+}
+
+fn usb_ask() -> Result<(), String> {
+    let asked = crate::sys::with_env(|env, activity| {
+        let result = (|| {
+            let class = usb_class(env, activity)?;
+            let granted = env
+                .call_static_method(&class, "ask", "(Landroid/app/Activity;)Z", &[JValue::Object(activity)])?
+                .z()?;
+            let error = string_field(env, &class, "error")?;
+            Ok::<_, jni::errors::Error>((granted, error))
+        })();
+        Ok(match result {
+            Ok(value) => Ok(value),
+            Err(e) => Err(jni_error(env, e)),
+        })
+    });
+    match asked {
+        Some(Ok((true, _))) => Ok(()),
+        Some(Ok((false, error))) if !error.is_empty() => Err(error),
+        Some(Ok((false, _))) => Err("нет разрешения на USB-ЦАП".into()),
+        Some(Err(error)) => Err(error),
+        None => Err("нет доступа к Java".into()),
+    }
 }
 
 fn usb_open() -> Result<(i32, String), String> {
@@ -249,4 +294,21 @@ fn java_string(env: &mut jni::JNIEnv, obj: JObject) -> Option<String> {
         return None;
     }
     env.get_string(&JString::from(obj)).ok().map(|s| s.into())
+}
+
+unsafe extern "C" {
+    fn ioctl(fd: c_int, request: usize, ...) -> c_int;
+}
+
+/// USBDEVFS_RESET: после убитого процесса возвращает перечисление ЦАПа.
+#[no_mangle]
+pub unsafe extern "system" fn Java_io_github_spolzermod_yamusicrs_UsbBridge_resetFd(
+    _env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    fd: jni::sys::jint,
+) -> jni::sys::jint {
+    if fd < 0 {
+        return -1;
+    }
+    ioctl(fd, 0x5514)
 }

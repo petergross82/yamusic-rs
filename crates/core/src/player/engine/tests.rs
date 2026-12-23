@@ -194,6 +194,8 @@ fn closing_while_restored_track_loads_keeps_ynison_position() {
     let track = crate::api::parse_track(&serde_json::json!({"id": 7, "title": "Track", "durationMs": 120000})).unwrap();
     engine.apply_resume(Resume { source: Source::Wave, tracks: vec![track], index: 0, position: 37.5 });
     assert!(!engine.loaded);
+    assert!(engine.paused);
+    assert!(!engine.play_asked);
     let now = engine.ynison_now().unwrap();
     assert_eq!(now.progress_ms, 37_500);
 }

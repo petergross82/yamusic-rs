@@ -19,6 +19,8 @@ pub trait Sink: Send {
     fn write(&mut self, pcm: &[u8]) -> Result<(), String>;
     fn queued_bytes(&self) -> u32;
     fn close(&mut self);
+    /// Пока источник ждёт байты, USB должен слать тишину и не опустошать кольцо.
+    fn hold(&mut self, _on: bool) {}
 }
 
 type Factory = Arc<dyn Fn() -> Box<dyn Sink> + Send + Sync>;

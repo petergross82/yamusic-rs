@@ -89,6 +89,8 @@ pub(super) struct Engine {
     gen: u64,
     loaded: bool,
     paused: bool,
+    /// ЦАП открывается только после Play. Восстановление сессии при запуске этот флаг не ставит.
+    play_asked: bool,
     volume: f32,
     loudness: Loudness,
     prefetch: Option<(PrefetchKey, Audio)>,
@@ -148,6 +150,7 @@ impl Engine {
             gen: 0,
             loaded: false,
             paused: true,
+            play_asked: false,
             volume: 0.6,
             loudness: Loudness::Square,
             prefetch: None,
@@ -234,6 +237,7 @@ impl Engine {
     fn pause_playback(&mut self) {
         self.save_progress(false);
         self.paused = true;
+        self.play_asked = false;
         if let Some(l) = &mut self.wave.listen {
             l.stop();
             l.pause = true;
@@ -565,6 +569,7 @@ impl Engine {
                 // Смахивание из списка задач, не кнопка «домой»: сессия закрывается
                 // до убийства процесса, и ядро снова видит ЦАП.
                 self.paused = true;
+                self.play_asked = false;
                 let had_dac = self.direct.is_some();
                 self.direct = None;
                 if had_dac {

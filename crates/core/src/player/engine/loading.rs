@@ -151,6 +151,7 @@ impl Engine {
         if !self.restore_at(pos) {
             self.loaded = true;
             self.paused = true;
+            self.play_asked = false;
             self.held_pos = Some(pos);
             self.sh().loading = false;
             let why = if self.dac_error.is_empty() {

@@ -3,7 +3,7 @@
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use reqwest::blocking::Response;
@@ -14,6 +14,25 @@ const STALL: Duration = Duration::from_secs(90);
 
 /// Сколько раз подряд переподключаться, если байты после этого так и не пошли.
 const RETRIES: u32 = 4;
+
+type WaitHook = Arc<dyn Fn(bool) + Send + Sync>;
+
+fn wait_hook() -> &'static Mutex<Option<WaitHook>> {
+    static HOOK: OnceLock<Mutex<Option<WaitHook>>> = OnceLock::new();
+    HOOK.get_or_init(|| Mutex::new(None))
+}
+
+/// ЦАП держит USB, пока декодер ждёт следующие байты трека.
+pub fn set_source_wait_hook(hook: Option<WaitHook>) {
+    *wait_hook().lock().unwrap() = hook;
+}
+
+fn notify_source_wait(waiting: bool) {
+    let hook = wait_hook().lock().unwrap().clone();
+    if let Some(hook) = hook {
+        hook(waiting);
+    }
+}
 
 struct Segment {
     total: Option<u64>,
@@ -188,12 +207,26 @@ impl Buf {
     /// Ждёт, пока придёт больше `pos` байтов или загрузка закончится.
     fn wait_past(&self, pos: u64) -> io::Result<MutexGuard<'_, State>> {
         let mut st = self.state.lock().unwrap();
+        let mut waiting = false;
         while st.have <= pos && !st.done {
+            if !waiting {
+                waiting = true;
+                drop(st);
+                notify_source_wait(true);
+                st = self.state.lock().unwrap();
+                continue;
+            }
             let (next, t) = self.cv.wait_timeout(st, STALL).unwrap();
             st = next;
             if t.timed_out() && st.have <= pos && !st.done {
+                notify_source_wait(false);
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "трек перестал загружаться"));
             }
+        }
+        if waiting {
+            drop(st);
+            notify_source_wait(false);
+            st = self.state.lock().unwrap();
         }
         Ok(st)
     }

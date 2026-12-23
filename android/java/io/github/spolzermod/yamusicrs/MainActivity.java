@@ -7,6 +7,10 @@ import android.os.Bundle;
 /** Одно окно на всё приложение. Повторный запуск с иконки возвращает его, а не поднимает второе. */
 public class MainActivity extends android.app.NativeActivity {
     private static MainActivity live;
+
+    public static MainActivity live() {
+        return live;
+    }
     /** Slint в этом процессе уже запускался. Статика умирает вместе с процессом. */
     private static boolean uiReady;
 
@@ -32,6 +36,13 @@ public class MainActivity extends android.app.NativeActivity {
         }
         live = this;
         super.onCreate(saved);
+        DacRecover.schedule(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        DacRecover.showIfNeeded(this);
     }
 
     @Override

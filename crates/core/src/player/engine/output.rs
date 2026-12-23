@@ -343,7 +343,7 @@ impl Engine {
         self.held_pos = Some(pos);
         self.direct = None;
         self.audio = None;
-        if self.paused {
+        if self.paused || !self.play_asked {
             self.loaded = true;
             self.dac_error.clear();
             return true;

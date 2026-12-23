@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class UsbBridge {
     private static final String ACTION = "io.github.spolzermod.yamusicrs.USB_DAC";
     private static UsbDeviceConnection connection;
+    private static Context connectionContext;
     private static int fd = -1;
     private static String product = "";
     private static String error = "";
@@ -38,14 +39,65 @@ public final class UsbBridge {
     }
 
     public static synchronized void close() {
+        Context app = connectionContext;
         if (connection != null) {
             connection.close();
             connection = null;
         }
         fd = -1;
+        if (app != null) {
+            DacRecover.markReleased(app);
+        }
+        connectionContext = null;
     }
 
-    /** Дескриптор уже открытого ЦАП или -1. Блокируется, пока пользователь не ответит на запрос. */
+    public static synchronized boolean holding() {
+        return connection != null && fd >= 0;
+    }
+
+    public static UsbDevice findDevice(UsbManager manager) {
+        return find(manager);
+    }
+
+    public static boolean hasStreaming(UsbDevice device) {
+        for (int i = 0; i < device.getInterfaceCount(); i++) {
+            UsbInterface iface = device.getInterface(i);
+            if (iface.getInterfaceClass() == 1 && iface.getInterfaceProtocol() == 0x20) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static native int resetFd(int fd);
+
+    /** Системный запрос доступа. Вызывается только с Play, до открытия ЦАП. */
+    public static boolean ask(Activity activity) {
+        try {
+            UsbManager manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
+            if (manager == null) {
+                fail("нет службы USB");
+                return false;
+            }
+            UsbDevice device = find(manager);
+            if (device == null) {
+                if (error().isEmpty()) {
+                    fail("USB-ЦАП не найден");
+                }
+                return false;
+            }
+            if (manager.hasPermission(device)) {
+                return true;
+            }
+            return request(activity, manager, device);
+        } catch (Throwable t) {
+            String message = t.getMessage();
+            fail(t.getClass().getSimpleName() + (message == null ? "" : ": " + message));
+            return false;
+        }
+    }
+
+    /** Дескриптор уже открытого ЦАП или -1. Без разрешения сразу возвращает -1 и диалог не показывает. */
     public static int open(Activity activity) {
         try {
             return openDevice(activity);
@@ -57,6 +109,10 @@ public final class UsbBridge {
     }
 
     private static int openDevice(Activity activity) {
+        if (!DacRecover.awaitReady()) {
+            fail("ЦАП ещё возвращается системе");
+            return -1;
+        }
         UsbManager manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
         if (manager == null) {
             fail("нет службы USB");
@@ -69,10 +125,9 @@ public final class UsbBridge {
             }
             return -1;
         }
-        if (!manager.hasPermission(device) && !request(activity, manager, device)) {
-            if (error().isEmpty()) {
-                fail("нет разрешения на USB-ЦАП");
-            }
+        if (!manager.hasPermission(device)) {
+            // Открытие ЦАП само окно не показывает. Его поднимает только Play через ask().
+            fail("нет разрешения на USB-ЦАП");
             return -1;
         }
         synchronized (UsbBridge.class) {
@@ -85,6 +140,8 @@ public final class UsbBridge {
                 return -1;
             }
             fd = connection.getFileDescriptor();
+            connectionContext = activity.getApplicationContext();
+            DacRecover.markHeld(connectionContext);
             String name = device.getProductName();
             product = name == null || name.isEmpty() ? "USB DAC" : name;
             error = "";

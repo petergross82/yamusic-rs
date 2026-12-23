@@ -131,10 +131,12 @@ impl Engine {
 
     pub(super) fn resume(&mut self) {
         self.paused = false;
+        self.play_asked = true;
         self.publish_soon();
         if let Some(pos) = self.held_pos.filter(|_| self.loaded && self.audio.is_none() && self.direct.is_none()) {
             if !self.restore_at(pos) {
                 self.paused = true;
+                self.play_asked = false;
                 self.error(if self.direct_on { format!("ЦАП: {}", self.dac_error) } else { NO_OUTPUT.into() });
                 return;
             }
@@ -241,6 +243,9 @@ impl Engine {
         } else {
             self.cmd(Cmd::PlayList { source: r.source, tracks: r.tracks, start: r.index, after: After::Loop });
         }
+        // Сессия только встаёт на паузу. ЦАП и запрос доступа ждут Play.
+        self.paused = true;
+        self.play_asked = false;
         self.sh().resumed = true;
     }
 }
