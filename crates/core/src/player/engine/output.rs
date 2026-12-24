@@ -276,6 +276,9 @@ impl Engine {
     }
 
     fn reopen_output(&mut self, pos: f32, available: bool) {
+        // Новая сессия начинается с той же позиции. Таймер простоя нельзя
+        // оставлять с прошлого зависания: иначе через секунду выход откроется ещё раз.
+        self.stall = (pos, Instant::now());
         self.audio = None;
         self.direct = None;
         self.fading = None;
@@ -379,7 +382,7 @@ impl Engine {
             self.dac_error.clear();
             return true;
         }
-        match crate::audio::dac::Stream::open(buf.reader(), pos, &format) {
+        match crate::audio::dac::Stream::open(buf.reader().watch_source_waits(), pos, &format) {
             Ok(stream) => {
                 self.dac_error.clear();
                 self.direct = Some(stream);

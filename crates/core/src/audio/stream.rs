@@ -22,7 +22,9 @@ fn wait_hook() -> &'static Mutex<Option<WaitHook>> {
     HOOK.get_or_init(|| Mutex::new(None))
 }
 
-/// ЦАП держит USB, пока декодер ждёт следующие байты трека.
+/// ЦАП держит USB, пока декодер текущего трека ждёт следующие байты.
+/// Читатель префетча этот хук не вызывает: его ожидание не должно
+/// останавливать кольцо уже играющего трека.
 pub fn set_source_wait_hook(hook: Option<WaitHook>) {
     *wait_hook().lock().unwrap() = hook;
 }
@@ -192,7 +194,7 @@ impl Buf {
     }
 
     pub fn reader(self: &Arc<Self>) -> Reader {
-        Reader { buf: self.clone(), pos: 0 }
+        Reader { buf: self.clone(), pos: 0, watch_waits: false }
     }
 
     pub(crate) fn error(&self) -> Option<String> {
@@ -205,27 +207,33 @@ impl Buf {
     }
 
     /// Ждёт, пока придёт больше `pos` байтов или загрузка закончится.
-    fn wait_past(&self, pos: u64) -> io::Result<MutexGuard<'_, State>> {
+    fn wait_past(&self, pos: u64, watch: bool) -> io::Result<MutexGuard<'_, State>> {
         let mut st = self.state.lock().unwrap();
         let mut waiting = false;
         while st.have <= pos && !st.done {
             if !waiting {
                 waiting = true;
                 drop(st);
-                notify_source_wait(true);
+                if watch {
+                    notify_source_wait(true);
+                }
                 st = self.state.lock().unwrap();
                 continue;
             }
             let (next, t) = self.cv.wait_timeout(st, STALL).unwrap();
             st = next;
             if t.timed_out() && st.have <= pos && !st.done {
-                notify_source_wait(false);
+                if watch {
+                    notify_source_wait(false);
+                }
                 return Err(io::Error::new(io::ErrorKind::TimedOut, "трек перестал загружаться"));
             }
         }
         if waiting {
             drop(st);
-            notify_source_wait(false);
+            if watch {
+                notify_source_wait(false);
+            }
             st = self.state.lock().unwrap();
         }
         Ok(st)
@@ -308,11 +316,20 @@ fn read_at(f: &File, out: &mut [u8], at: u64) -> io::Result<usize> {
 pub struct Reader {
     buf: Arc<Buf>,
     pos: u64,
+    watch_waits: bool,
+}
+
+impl Reader {
+    /// Читатель потока, который пишет в ЦАП. Только он сообщает об ожидании байтов.
+    pub fn watch_source_waits(mut self) -> Self {
+        self.watch_waits = true;
+        self
+    }
 }
 
 impl Read for Reader {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        let st = self.buf.wait_past(self.pos).inspect_err(|e| {
+        let st = self.buf.wait_past(self.pos, self.watch_waits).inspect_err(|e| {
             self.buf.state.lock().unwrap().err.get_or_insert_with(|| e.to_string());
         })?;
         let have = st.have;
@@ -342,7 +359,7 @@ impl Seek for Reader {
                 };
                 let len = match len {
                     Some(n) => n,
-                    None => self.buf.wait_past(u64::MAX)?.have,
+                    None => self.buf.wait_past(u64::MAX, self.watch_waits)?.have,
                 };
                 len.checked_add_signed(d)
             }
@@ -425,5 +442,43 @@ mod tests {
         let mut tail = String::new();
         r.read_to_string(&mut tail).unwrap();
         assert_eq!(tail, "de");
+    }
+
+    #[test]
+    fn only_the_playback_reader_reports_a_source_wait() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let seen = hits.clone();
+        set_source_wait_hook(Some(Arc::new(move |_| {
+            seen.fetch_add(1, Ordering::SeqCst);
+        })));
+
+        let buf = Arc::new(Buf::new().unwrap());
+        let mut prefetch = buf.reader();
+        let filler = buf.clone();
+        let push_later = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            push(&filler, b"abc", true);
+        });
+        let mut got = [0u8; 3];
+        prefetch.read_exact(&mut got).unwrap();
+        push_later.join().unwrap();
+        assert_eq!(&got, b"abc");
+        assert_eq!(hits.load(Ordering::SeqCst), 0, "префетч не должен держать ЦАП");
+
+        let buf = Arc::new(Buf::new().unwrap());
+        let mut playback = buf.reader().watch_source_waits();
+        let filler = buf.clone();
+        let push_later = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            push(&filler, b"xy", true);
+        });
+        let mut got = [0u8; 2];
+        playback.read_exact(&mut got).unwrap();
+        push_later.join().unwrap();
+        set_source_wait_hook(None);
+        assert_eq!(&got, b"xy");
+        assert!(hits.load(Ordering::SeqCst) >= 2, "читатель ЦАП сообщает о начале и конце ожидания");
     }
 }
