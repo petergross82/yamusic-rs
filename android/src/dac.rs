@@ -3,6 +3,7 @@
 use std::ffi::{c_char, CStr};
 use std::os::raw::{c_int, c_void};
 use std::ptr;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::time::{Duration, Instant};
 
 use jni::objects::{JClass, JObject, JString, JValue};
@@ -34,6 +35,10 @@ unsafe extern "C" {
     fn ampdac_write(session: *mut c_void, pcm: *const c_void, bytes: usize) -> c_int;
     fn ampdac_get_stats(session: *const c_void, out: *mut Stats) -> c_int;
     fn ampdac_set_volume(session: *mut c_void, volume: f32);
+    fn ampdac_set_feature_volume(session: *mut c_void, position: f32);
+    fn ampdac_host_owns_volume(session: *const c_void) -> c_int;
+    fn ampdac_feature_position(session: *mut c_void) -> f32;
+    fn ampdac_feature_needs_align(session: *const c_void) -> c_int;
     fn ampdac_close(session: *mut c_void);
     fn ampdac_last_error() -> *const c_char;
     fn ampdac_set_log(fn_: Option<unsafe extern "C" fn(*const c_char)>);
@@ -74,9 +79,98 @@ impl UsbDac {
     }
 }
 
+static LIVE: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+
 pub fn install() {
     unsafe { ampdac_set_log(Some(transport_log)) };
     yamusic_core::audio::dac::set_factory(|| Box::new(UsbDac::new()));
+}
+
+pub fn apply_system_volume(level: i32, max: i32) {
+    if max <= 0 {
+        return;
+    }
+    let session = LIVE.load(Ordering::Acquire);
+    if session.is_null() {
+        return;
+    }
+    unsafe { apply_host_volume(session, level, max) };
+}
+
+unsafe fn apply_host_volume(session: *mut c_void, mut level: i32, max: i32) {
+    if ampdac_host_owns_volume(session) == 0 {
+        return;
+    }
+    if ampdac_feature_needs_align(session) != 0 {
+        let held = ampdac_feature_position(session);
+        if held >= 0.0 && (level as f32) / (max as f32) > held {
+            let mut lowered = (held * max as f32) as i32;
+            if lowered < 0 {
+                lowered = 0;
+            }
+            if lowered > max {
+                lowered = max;
+            }
+            if lowered != level {
+                set_stream_level(lowered);
+                level = stream_level().unwrap_or(lowered);
+            }
+        }
+    }
+    let position = (level.clamp(0, max) as f32) / (max as f32);
+    ampdac_set_feature_volume(session, position);
+}
+
+fn stream_level() -> Option<i32> {
+    crate::sys::with_env(|env, activity| {
+        let class = media_class(env, activity)?;
+        Ok(env
+            .call_static_method(
+                &class,
+                "streamLevel",
+                "(Landroid/content/Context;)I",
+                &[JValue::Object(activity)],
+            )?
+            .i()?)
+    })
+    .filter(|level| *level >= 0)
+}
+
+fn stream_max() -> Option<i32> {
+    crate::sys::with_env(|env, activity| {
+        let class = media_class(env, activity)?;
+        Ok(env
+            .call_static_method(
+                &class,
+                "streamMax",
+                "(Landroid/content/Context;)I",
+                &[JValue::Object(activity)],
+            )?
+            .i()?)
+    })
+    .filter(|max| *max > 0)
+}
+
+fn set_stream_level(level: i32) {
+    crate::sys::with_env(|env, activity| {
+        let class = media_class(env, activity)?;
+        env.call_static_method(
+            &class,
+            "setStreamLevel",
+            "(Landroid/content/Context;I)V",
+            &[JValue::Object(activity), JValue::Int(level)],
+        )?;
+        Ok(())
+    });
+}
+
+fn media_class<'a>(env: &mut jni::JNIEnv<'a>, activity: &JObject<'_>) -> jni::errors::Result<JClass<'a>> {
+    let loader = env.call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
+    let name = env.new_string("io.github.spolzermod.yamusicrs.MediaService")?;
+    let class = env
+        .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])?
+        .l()?;
+    Ok(JClass::from(class))
 }
 
 impl Sink for UsbDac {
@@ -124,6 +218,10 @@ impl Sink for UsbDac {
             usb_close();
             return Err(last_error("поток ЦАП"));
         }
+        LIVE.store(session, Ordering::Release);
+        if let (Some(level), Some(max)) = (stream_level(), stream_max()) {
+            unsafe { apply_host_volume(session, level, max) };
+        }
         // Prefill is only 50 ms. Hold until the first write so a download
         // wait at the start of the track does not underrun the ring.
         unsafe { ampdac_output_hold(1) };
@@ -166,6 +264,7 @@ impl Sink for UsbDac {
     fn close(&mut self) {
         yamusic_core::audio::stream::set_source_wait_hook(None);
         unsafe { ampdac_output_hold(0) };
+        LIVE.store(ptr::null_mut(), Ordering::Release);
         self.session = None;
         usb_close();
     }

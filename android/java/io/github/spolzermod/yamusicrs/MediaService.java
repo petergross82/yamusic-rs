@@ -48,6 +48,31 @@ public class MediaService extends Service {
 
     private static int lastLevel = -1, lastMax;
 
+    public static int streamLevel(Context ctx) {
+        if (ctx == null) return -1;
+        AudioManager am = ctx.getApplicationContext().getSystemService(AudioManager.class);
+        if (am == null) return -1;
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    public static int streamMax(Context ctx) {
+        if (ctx == null) return -1;
+        AudioManager am = ctx.getApplicationContext().getSystemService(AudioManager.class);
+        if (am == null) return -1;
+        return am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+    }
+
+    public static void setStreamLevel(Context ctx, int level) {
+        if (ctx == null) return;
+        AudioManager am = ctx.getApplicationContext().getSystemService(AudioManager.class);
+        if (am == null) return;
+        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        if (level < 0) level = 0;
+        if (level > max) level = max;
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, level, AudioManager.FLAG_SHOW_UI);
+        lastLevel = -1;
+    }
+
     // Кнопки меняют громкость STREAM_MUSIC и при погашенном экране.
     public static void readVolume(Context ctx) {
         AudioManager am = ctx.getApplicationContext().getSystemService(AudioManager.class);

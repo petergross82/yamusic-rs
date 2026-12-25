@@ -146,7 +146,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370" > /dev/null
 
       - name: Транспорт libampdac
-        run: git clone --depth 1 --branch v0.3.27 https://github.com/petergross82/libampdac.git "$RUNNER_TEMP/libampdac"
+        run: git clone --depth 1 --branch v0.3.28 https://github.com/petergross82/libampdac.git "$RUNNER_TEMP/libampdac"
 
       - name: APK
         env:

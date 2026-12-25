@@ -210,6 +210,7 @@ extern "system" fn on_call(_env: JNIEnv, _class: JClass, active: jni::sys::jbool
 }
 
 extern "system" fn on_volume(_env: JNIEnv, _class: JClass, level: jint, max: jint) {
+    crate::dac::apply_system_volume(level, max);
     if let Some(p) = PLAYER.get() {
         p.send(Cmd::SystemVolume(level, max));
     }
